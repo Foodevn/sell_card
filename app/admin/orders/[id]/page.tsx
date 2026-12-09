@@ -2,9 +2,9 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { Suspense } from 'react'
+import { staffClient } from '@/lib/admin/queries'
 import { formatDate, formatVND } from '@/lib/format'
 import { ghnConfigured } from '@/lib/shipping/ghn'
-import { createClient } from '@/lib/supabase/server'
 import { OrderActions, ShipmentForm } from '@/components/admin/order-actions'
 import { PageTitle, Table } from '@/components/admin/ui'
 import { OrderSummary, type OrderView } from '@/components/checkout/order-summary'
@@ -25,7 +25,7 @@ type Address = {
 async function Detail({ params }: Pick<PageProps<'/admin/orders/[id]'>, 'params'>) {
   const { id } = await params
   if (!/^[0-9a-f-]{36}$/.test(id)) notFound()
-  const supabase = await createClient()
+  const supabase = await staffClient()
   const { data: o } = await supabase
     .from('orders')
     .select(

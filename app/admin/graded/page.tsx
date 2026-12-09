@@ -1,14 +1,14 @@
 import type { Metadata } from 'next'
 import { Suspense } from 'react'
+import { staffClient } from '@/lib/admin/queries'
 import { certLookupUrl } from '@/lib/format'
-import { createClient } from '@/lib/supabase/server'
 import { GradedForm, GradedRowEdit } from '@/components/admin/graded-forms'
 import { PageTitle, Table } from '@/components/admin/ui'
 
 export const metadata: Metadata = { title: 'Thẻ grade' }
 
 async function GradedList() {
-  const supabase = await createClient()
+  const supabase = await staffClient()
   const { data, error } = await supabase
     .from('graded_items')
     .select(

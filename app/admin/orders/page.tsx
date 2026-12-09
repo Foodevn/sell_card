@@ -1,10 +1,9 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { Suspense } from 'react'
-import { safeSearch } from '@/lib/admin/queries'
+import { safeSearch, staffClient } from '@/lib/admin/queries'
 import { formatDate, formatVND, ORDER_STATUS_LABEL, PAYMENT_METHOD_LABEL } from '@/lib/format'
 import { paramOne } from '@/lib/search-params'
-import { createClient } from '@/lib/supabase/server'
 import type { OrderStatus } from '@/lib/types'
 import { Empty, PageTitle, Pager, Table, Tabs } from '@/components/admin/ui'
 import { StatusPill } from '@/components/checkout/order-summary'
@@ -35,7 +34,7 @@ async function Orders({ searchParams }: Pick<PageProps<'/admin/orders'>, 'search
   const q = safeSearch(paramOne(sp.q))
   const page = Math.max(1, Number(paramOne(sp.page)) || 1)
 
-  const supabase = await createClient()
+  const supabase = await staffClient()
   let query = supabase
     .from('orders')
     .select(

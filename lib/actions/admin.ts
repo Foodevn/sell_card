@@ -522,15 +522,13 @@ export async function createGhnShipment(orderId: string): Promise<ActionState> {
         price: it.unit_price,
       })),
     })
-    const { error } = await supabase
-      .from('shipments')
-      .insert({
-        order_id: orderId,
-        carrier: 'ghn',
-        tracking_code: trackingCode,
-        fee,
-        status: 'created',
-      })
+    const { error } = await supabase.from('shipments').insert({
+      order_id: orderId,
+      carrier: 'ghn',
+      tracking_code: trackingCode,
+      fee,
+      status: 'created',
+    })
     if (error) return fail(error)
     await notifyShipped(supabase, orderId, 'ghn', trackingCode)
   } catch (e) {

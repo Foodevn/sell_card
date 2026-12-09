@@ -1,15 +1,15 @@
 import type { Metadata } from 'next'
 import { Suspense } from 'react'
+import { staffClient } from '@/lib/admin/queries'
 import { getStaffRole } from '@/lib/auth'
 import { formatDate, formatVND } from '@/lib/format'
-import { createClient } from '@/lib/supabase/server'
 import { CouponForm, CouponToggle } from '@/components/admin/admin-forms'
 import { PageTitle, Table } from '@/components/admin/ui'
 
 export const metadata: Metadata = { title: 'Mã giảm giá' }
 
 async function Coupons() {
-  const supabase = await createClient()
+  const supabase = await staffClient()
   const [staff, { data, error }] = await Promise.all([
     getStaffRole(supabase),
     supabase.from('coupons').select('*').order('created_at', { ascending: false }),

@@ -1,10 +1,9 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { Suspense } from 'react'
-import { safeSearch } from '@/lib/admin/queries'
+import { safeSearch, staffClient } from '@/lib/admin/queries'
 import { FINISH_SHORT } from '@/lib/format'
 import { paramOne } from '@/lib/search-params'
-import { createClient } from '@/lib/supabase/server'
 import { ListingEditCells } from '@/components/admin/listing-row'
 import { Empty, PageTitle, Pager, Table, Tabs } from '@/components/admin/ui'
 import { Button } from '@/components/ui/button'
@@ -23,7 +22,7 @@ async function Inventory({ searchParams }: Pick<PageProps<'/admin/inventory'>, '
   const low = paramOne(sp.low) === '1'
   const page = Math.max(1, Number(paramOne(sp.page)) || 1)
 
-  const supabase = await createClient()
+  const supabase = await staffClient()
   const { data: games } = await supabase.from('games').select('id, slug, name').order('sort_order')
   const gameId = games?.find((g) => g.slug === game)?.id
 

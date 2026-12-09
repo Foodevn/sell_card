@@ -2,10 +2,9 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { Suspense } from 'react'
 import { catalogOptions } from '@/lib/admin/options'
-import { safeSearch } from '@/lib/admin/queries'
+import { safeSearch, staffClient } from '@/lib/admin/queries'
 import { formatDate } from '@/lib/format'
 import { paramOne } from '@/lib/search-params'
-import { createClient } from '@/lib/supabase/server'
 import { CardForm, PokemonImportForm, ProductForm, SetForm } from '@/components/admin/catalog-forms'
 import { Empty, PageTitle, Pager, Table, Tabs } from '@/components/admin/ui'
 import { Button } from '@/components/ui/button'
@@ -25,7 +24,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 }
 
 async function Cards({ q, page }: { q: string; page: number }) {
-  const supabase = await createClient()
+  const supabase = await staffClient()
   let query = supabase
     .from('cards')
     .select('id, name, number, rarity, image_url, sets(code), games(name), listings(stock)')
@@ -94,7 +93,7 @@ async function Cards({ q, page }: { q: string; page: number }) {
 }
 
 async function Products() {
-  const supabase = await createClient()
+  const supabase = await staffClient()
   const [{ data, error }, opts] = await Promise.all([
     supabase
       .from('products')
@@ -142,7 +141,7 @@ async function Products() {
 }
 
 async function Sets() {
-  const supabase = await createClient()
+  const supabase = await staffClient()
   const [{ data, error }, opts] = await Promise.all([
     supabase
       .from('sets')

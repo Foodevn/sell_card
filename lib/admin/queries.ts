@@ -1,6 +1,6 @@
 import 'server-only'
 
-import { createClient } from '@/lib/supabase/server'
+import { requireStaff } from '@/lib/auth'
 import type { DailyPoint } from '@/components/admin/revenue-chart'
 
 export type Dashboard = {
@@ -37,8 +37,16 @@ export type Dashboard = {
   }[]
 }
 
+/**
+ * Supabase client cho trang quản trị. Layout và page render song song nên mỗi trang
+ * tự kiểm tra quyền (chuyển về /login) trước khi truy vấn, không dựa vào layout.
+ */
+export async function staffClient() {
+  return (await requireStaff()).supabase
+}
+
 export async function getDashboard() {
-  const supabase = await createClient()
+  const supabase = await staffClient()
   const { data, error } = await supabase.rpc('admin_dashboard')
   if (error) throw error
   return data as unknown as Dashboard

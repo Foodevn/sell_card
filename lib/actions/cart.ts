@@ -60,3 +60,12 @@ export async function removeFromCart(holdId: string): Promise<ActionState> {
   refresh()
   return { ok: true }
 }
+
+/** Dùng cho <form action>: bấm trước khi trang hydrate xong vẫn được React chạy lại, không mất thao tác. */
+export async function addToCartForm(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const graded = formData.get('graded_item_id')
+  const listing = formData.get('listing_id')
+  if (typeof graded === 'string' && graded) return addGradedToCart(graded)
+  if (typeof listing === 'string' && listing) return addToCart(listing, 1)
+  return { ok: false, message: errorMessage('NOT_FOUND') }
+}

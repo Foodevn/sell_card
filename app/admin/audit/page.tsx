@@ -1,8 +1,8 @@
 import type { Metadata } from 'next'
 import { Suspense } from 'react'
+import { staffClient } from '@/lib/admin/queries'
 import { formatDate } from '@/lib/format'
 import { paramOne } from '@/lib/search-params'
-import { createClient } from '@/lib/supabase/server'
 import { PageTitle, Pager, Table, Tabs } from '@/components/admin/ui'
 
 export const metadata: Metadata = { title: 'Nhật ký' }
@@ -42,7 +42,7 @@ async function Audit({ searchParams }: Pick<PageProps<'/admin/audit'>, 'searchPa
   const sp = await searchParams
   const entity = ENTITIES.find(([k]) => k === paramOne(sp.entity))?.[0] ?? ''
   const page = Math.max(1, Number(paramOne(sp.page)) || 1)
-  const supabase = await createClient()
+  const supabase = await staffClient()
   const { data, error } = await supabase.rpc('audit_log_page', {
     p_entity: entity || undefined,
     p_limit: PAGE + 1,

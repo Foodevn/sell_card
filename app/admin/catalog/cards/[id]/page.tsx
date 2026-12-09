@@ -2,8 +2,8 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { Suspense } from 'react'
+import { staffClient } from '@/lib/admin/queries'
 import { catalogOptions } from '@/lib/admin/options'
-import { createClient } from '@/lib/supabase/server'
 import { AddListingForm, CardForm } from '@/components/admin/catalog-forms'
 import { ListingsEditor } from '@/components/admin/listings-editor'
 import { PageTitle } from '@/components/admin/ui'
@@ -14,7 +14,7 @@ export const metadata: Metadata = { title: 'Lá bài' }
 async function CardEditor({ params }: Pick<PageProps<'/admin/catalog/cards/[id]'>, 'params'>) {
   const { id } = await params
   if (!/^[0-9a-f-]{36}$/.test(id)) notFound()
-  const supabase = await createClient()
+  const supabase = await staffClient()
   const [{ data: card }, opts] = await Promise.all([
     supabase
       .from('cards')

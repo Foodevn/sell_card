@@ -1,8 +1,8 @@
 import { notFound } from 'next/navigation'
 import { Suspense } from 'react'
+import { staffClient } from '@/lib/admin/queries'
 import { SHOP_NAME } from '@/lib/env'
 import { formatDate, formatVND, PAYMENT_METHOD_LABEL, specLabel } from '@/lib/format'
-import { createClient } from '@/lib/supabase/server'
 import type { OrderSnapshot } from '@/lib/types'
 import { PrintButton } from '@/components/admin/print-button'
 
@@ -18,7 +18,7 @@ type Address = {
 async function Slip({ params }: Pick<PageProps<'/admin/orders/[id]/print'>, 'params'>) {
   const { id } = await params
   if (!/^[0-9a-f-]{36}$/.test(id)) notFound()
-  const supabase = await createClient()
+  const supabase = await staffClient()
   const { data: o } = await supabase
     .from('orders')
     .select(

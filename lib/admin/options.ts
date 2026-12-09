@@ -1,10 +1,10 @@
 import 'server-only'
 
-import { createClient } from '@/lib/supabase/server'
+import { staffClient } from '@/lib/admin/queries'
 
 /** Danh sách game và set cho các ô chọn trong form quản trị. */
 export async function catalogOptions() {
-  const supabase = await createClient()
+  const supabase = await staffClient()
   const [{ data: games }, { data: sets }] = await Promise.all([
     supabase.from('games').select('id, name').order('sort_order'),
     supabase
