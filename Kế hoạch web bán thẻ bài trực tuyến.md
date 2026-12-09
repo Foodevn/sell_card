@@ -163,6 +163,51 @@ Next.js + Supabase đủ cho cả MVP lẫn khi web đã có lượng khách kh�
 - **Gói miễn phí của Supabase:** chỉ dùng để phát triển vì có giới hạn và có thể bị tạm dừng; khi chạy thật nên dùng gói trả phí có sao lưu.
 - **Ảnh:** dùng `next/image` hoặc dịch vụ tạo nhiều kích thước ảnh.
 
+## Môi trường dev bằng Docker
+
+Cả nhóm dev trên cùng một môi trường: Next.js chạy trong container Node 24, Supabase chạy local bằng Supabase CLI. Schema, migration và dữ liệu mẫu nằm trong repo, nên ai clone về cũng có database giống nhau. Phần này mới là thiết kế, chưa triển khai.
+
+### Thành phần
+
+| Thành phần | Chạy bằng | Địa chỉ |
+| --- | --- | --- |
+| Next.js dev server | Container `web` (compose.yaml) | localhost:3000 |
+| Supabase API | Supabase CLI | 127.0.0.1:54321 |
+| Supabase Studio | Supabase CLI | 127.0.0.1:54323 |
+| Postgres | Supabase CLI | 127.0.0.1:54322 |
+| Mailpit (xem email OTP khi dev) | Supabase CLI | 127.0.0.1:54324 |
+
+Mỗi thành viên chỉ cần cài Docker, Node.js (để chạy `npx supabase`) và Git.
+
+### File cần có trong repo
+
+- `Dockerfile.dev`: image Node 24 cho dev, chạy `next dev -H 0.0.0.0`.
+- `compose.yaml`: service `web`, mount code vào container, `node_modules` và `.next` để trong volume riêng, bật `WATCHPACK_POLLING` cho hot reload.
+- `.env.example`: mẫu biến môi trường; mỗi người copy thành `.env.local`, không commit.
+- `supabase/`: `config.toml`, `migrations/`, `seed.sql`.
+- `lib/supabase/client.ts` và `server.ts`: hai Supabase client dùng chung một tên cookie.
+- `.devcontainer/devcontainer.json`: cho ai dùng VS Code (không bắt buộc).
+
+### Quy trình
+
+1. Clone repo, chạy `npm install`.
+2. `npm run db:start` để bật Supabase; lấy key từ `npx supabase status` điền vào `.env.local`.
+3. `docker compose up --build` để bật Next.js.
+4. Cài package mới bằng `docker compose exec web npm install <tên>`.
+5. Đổi database bằng file migration (`npm run db:migration <tên>`), dựng lại bằng `npm run db:reset`.
+
+### Quy tắc nhóm
+
+- Mọi thay đổi database phải là file migration, không sửa tay trong Studio.
+- Dữ liệu mẫu (game, set, thẻ, tài khoản test) để trong `supabase/seed.sql`.
+- Commit `package-lock.json`; không commit `.env.local`.
+
+### Lưu ý kỹ thuật
+
+- Trình duyệt gọi Supabase qua `127.0.0.1:54321`, còn server trong container phải gọi qua `host.docker.internal:54321` (biến `SUPABASE_INTERNAL_URL`). Trên Linux cần thêm `extra_hosts: host-gateway`.
+- `@supabase/ssr` đặt tên cookie theo hostname, nên hai client phải dùng chung `cookieOptions.name` cố định; nếu không, server sẽ không thấy người dùng đã đăng nhập.
+- Trên production (Vercel) không đặt `SUPABASE_INTERNAL_URL`; code tự dùng `NEXT_PUBLIC_SUPABASE_URL`.
+
 ## Bước tiếp theo
 
 - [ ] Chốt tên shop và màu nhấn (cam hoặc vàng)
