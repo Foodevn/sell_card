@@ -1,0 +1,28 @@
+# Bật Next.js dev server: docker compose up --build
+# Supabase chạy riêng bằng: npm run db:start
+services:
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    ports:
+      - "3000:3000"
+    env_file:
+      - .env.local
+    environment:
+      # Server trong container gọi Supabase trên máy qua host.docker.internal.
+      SUPABASE_INTERNAL_URL: http://host.docker.internal:54321
+      # Hot reload khi code được mount từ máy vào container.
+      WATCHPACK_POLLING: "true"
+    extra_hosts:
+      # Cần trên Linux để host.docker.internal trỏ về máy.
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - .:/app
+      # node_modules và .next nằm trong volume riêng, không lẫn với máy.
+      - node_modules:/app/node_modules
+      - next_cache:/app/.next
+
+volumes:
+  node_modules:
+  next_cache:

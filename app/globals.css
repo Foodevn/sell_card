@@ -1,0 +1,123 @@
+@import 'tailwindcss';
+
+/* ===================== Design token: Tech Grid ===================== */
+@theme {
+  --color-bg: #e9e9e9;
+  --color-paper: #f4f4f4;
+  --color-grid: #cfcfcf;
+  --color-ink: #111111;
+  --color-muted: #666666;
+  --color-accent: #ff6b1a;
+  --color-accent-ink: #ffffff;
+  --color-ok: #15803d;
+  --color-danger: #c62828;
+  --color-preorder: #e07b00;
+
+  --font-sans: 'Be Vietnam Pro', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+  /* Font pixel chỉ dùng cho tiêu đề tiếng Anh: thiếu dấu tiếng Việt. */
+  --font-display: 'Silkscreen', var(--font-mono);
+
+  --radius-none: 0;
+}
+
+html {
+  background: var(--color-bg);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Mật độ lưới theo trang: <body data-grid="strong|light|none"> hoặc trên một khối. */
+.bg-grid {
+  background-color: var(--color-bg);
+  background-image:
+    linear-gradient(to right, var(--color-grid) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--color-grid) 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+[data-grid='light'] .bg-grid,
+.bg-grid[data-grid='light'] {
+  background-image:
+    linear-gradient(to right, color-mix(in srgb, var(--color-grid) 45%, transparent) 1px, transparent 1px),
+    linear-gradient(to bottom, color-mix(in srgb, var(--color-grid) 45%, transparent) 1px, transparent 1px);
+  background-size: 48px 48px;
+}
+[data-grid='none'] .bg-grid,
+.bg-grid[data-grid='none'] {
+  background-image: none;
+}
+
+/* Ô lưới có viền mảnh, dùng cho bento và lưới sản phẩm. */
+.grid-cells {
+  display: grid;
+  gap: 1px;
+  background: var(--color-grid);
+  border: 1px solid var(--color-grid);
+}
+.grid-cells > * {
+  background: var(--color-bg);
+}
+
+/* Hiệu ứng holo khi rê chuột (biến do HoloImage đặt). */
+.holo {
+  --mx: 50%;
+  --my: 50%;
+  --rx: 0deg;
+  --ry: 0deg;
+  transform: perspective(900px) rotateX(var(--rx)) rotateY(var(--ry));
+  transition: transform 120ms ease-out;
+}
+.holo::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: var(--holo-opacity, 0);
+  mix-blend-mode: color-dodge;
+  background:
+    radial-gradient(circle at var(--mx) var(--my), rgba(255, 255, 255, 0.55), transparent 45%),
+    linear-gradient(115deg, transparent 20%, rgba(255, 0, 150, 0.25) 35%, rgba(0, 220, 255, 0.25) 50%, rgba(255, 230, 0, 0.25) 65%, transparent 80%);
+  background-size: 100% 100%, 250% 250%;
+  background-position: center, var(--mx) var(--my);
+  transition: opacity 200ms ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .holo {
+    transform: none !important;
+  }
+  .holo::after {
+    display: none;
+  }
+}
+
+/* Dải game chạy ngang ở trang chủ. */
+@keyframes marquee {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+.animate-marquee {
+  animation: marquee 40s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .animate-marquee {
+    animation: none;
+  }
+}
+
+/* Thanh cuộn ngang gọn cho chip trên điện thoại. */
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}

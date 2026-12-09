@@ -1,0 +1,15 @@
+# Image dùng khi dev: Next.js chạy trong container, Supabase chạy bằng Supabase CLI trên máy.
+FROM node:24-bookworm-slim
+
+WORKDIR /app
+
+# Cài package trước để tận dụng cache của Docker khi chỉ sửa code.
+COPY package.json package-lock.json ./
+RUN npm ci
+
+COPY . .
+
+ENV NEXT_TELEMETRY_DISABLED=1
+EXPOSE 3000
+
+CMD ["npx", "next", "dev", "-H", "0.0.0.0", "-p", "3000"]
