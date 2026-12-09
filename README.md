@@ -1,0 +1,114 @@
+This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+
+## Chạy môi trường dev bằng Docker
+
+`compose.yaml` nằm ở thư mục gốc của repo, `Dockerfile` nằm trong `docker/web/`. Container chỉ cung cấp Node.js, không tự cài package hay tự chạy app. Chạy các lệnh ở thư mục gốc của repo:
+
+```bash
+docker compose up -d --build              # bật container (chỉ lần đầu hoặc khi sửa Dockerfile mới cần --build)
+docker compose exec web npm i             # cài package theo package.json
+docker compose exec web npm i <package>   # cài thêm package
+docker compose exec web npm run dev       # chạy app tại http://localhost:3000, Ctrl+C để dừng
+docker compose exec web bash              # mở shell trong container để gõ lệnh trực tiếp
+docker compose down                       # tắt container (giữ node_modules trong volume)
+docker compose down -v                    # tắt và xoá volume node_modules/.next
+```
+
+- `sell_card_web/` được mount vào `/app` trong container nên sửa file là hot reload ngay; `node_modules` và `.next` nằm trong volume riêng, không dùng chung với máy host.
+- Sau khi `git pull` có package mới, tự chạy lại `docker compose exec web npm i`.
+- Không xoá thư mục `sell_card_web/node_modules` và `sell_card_web/.next` trên máy host khi container đang chạy: đó là điểm gắn volume, xoá đi thì Next báo `Could not find the Next.js package`. Lỡ xoá thì chạy `docker compose up -d --force-recreate`.
+- Hot reload dùng polling (mặc định 1000 ms) vì Docker Desktop trên Windows/macOS không báo sự kiện đổi file vào container. Nếu code nằm trong filesystem của WSL2 hoặc chạy Docker trên Linux, tắt polling bằng biến `WATCH_POLL_INTERVAL_MS=0`. Đổi cổng trên máy host bằng biến `WEB_PORT`.
+
+## Cấu trúc thư mục `sell_card_web/src`
+
+```
+src/
+├── app/                    # CHỈ routing của Next.js: page, layout, route handler
+│   ├── layout.tsx          #   root layout: <html>, <body>, font, CSS toàn cục
+│   ├── (shop)/             #   route group cho phần shop (không hiện trên URL)
+│   │   ├── layout.tsx      #     gắn layouts/main-layout.tsx
+│   │   └── page.tsx        #     trang chủ "/"
+│   └── api/cards/          #   GET /api/cards, GET /api/cards/:id → gọi controller
+├── controllers/            # Nhận request HTTP, kiểm tra input (DTO), gọi service, trả response
+├── services/               # Nghiệp vụ của shop; lấy dữ liệu qua repository, trả về DTO
+├── repositories/           # Tầng DUY NHẤT truy cập database (Supabase)
+├── models/                 # Kiểu dữ liệu đúng như trong database
+│   └── dto/                #   Dữ liệu vào/ra: query, body, response + hàm parse/chuyển đổi
+├── constants/              # Hằng số dùng chung: game, tình trạng thẻ, đường dẫn...
+├── components/             # Component giao diện, nhận dữ liệu qua props
+│   ├── ui/                 #   component chung không có nghiệp vụ (badge, button...)
+│   └── card/               #   component theo tính năng (thẻ bài)
+├── hooks/                  # React hooks cho Client Component (state, gọi API)
+└── layouts/                # Khung trang: header, footer... (main-layout, sau này admin-layout)
+```
+
+### Luồng gọi giữa các tầng
+
+```
+Trang (Server Component)   app/**/page.tsx ─────────────────► services ─► repositories ─► database
+API (Route Handler)        app/api/**/route.ts ─► controllers ─► services ─► repositories ─► database
+Client Component           components ─► hooks ─► fetch /api/... (đi tiếp theo dòng trên)
+```
+
+- Server Component gọi thẳng service, không cần đi qua API.
+- `controllers`, `services`, `repositories` có `import "server-only"`: lỡ import vào Client Component là build báo lỗi ngay.
+- `models/dto` và `constants` dùng được ở cả server và client.
+- Quy tắc import giữa các tầng được kiểm tra bằng ESLint (`eslint.config.mjs`). Ví dụ component import service thì `npm run lint` báo lỗi.
+
+| Thư mục | Được import | Không được import |
+| --- | --- | --- |
+| `app` | mọi tầng trừ repositories | `repositories` |
+| `controllers` | services, models, constants | repositories, UI |
+| `services` | repositories, models, constants | controllers, UI |
+| `repositories` | models, constants | mọi tầng khác |
+| `components`, `hooks`, `layouts` | nhau, models (type), constants | controllers, services, repositories |
+| `models`, `constants` | nhau | mọi tầng khác |
+
+### Thêm một tính năng mới (ví dụ: đơn hàng)
+
+1. `constants/`: hằng số nếu có (trạng thái đơn...).
+2. `models/order.model.ts`: kiểu dữ liệu trong database.
+3. `models/dto/order.dto.ts`: dữ liệu vào/ra và hàm parse/chuyển đổi.
+4. `repositories/order.repository.ts`: truy vấn database.
+5. `services/order.service.ts`: nghiệp vụ.
+6. `controllers/order.controller.ts` + `app/api/orders/route.ts`: nếu cần API.
+7. `components/order/`, `hooks/`, `app/(shop)/orders/page.tsx`: giao diện.
+
+Đặt tên file: chữ thường, nối bằng gạch ngang (`card-item.tsx`, `use-debounce.ts`); file các tầng server có hậu tố theo tầng (`card.service.ts`, `card.repository.ts`).
+
+Dữ liệu thẻ hiện tại là dữ liệu mẫu trong `repositories/card.repository.ts`; khi có Supabase chỉ cần sửa file đó.
+
+## Getting Started
+
+First, run the development server:
+
+```bash
+npm run dev
+# or
+yarn dev
+# or
+pnpm dev
+# or
+bun dev
+```
+
+Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+
+You can start editing the page by modifying `src/app/(shop)/page.tsx`. The page auto-updates as you edit the file.
+
+This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+
+## Learn More
+
+To learn more about Next.js, take a look at the following resources:
+
+- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
+- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+
+You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+
+## Deploy on Vercel
+
+The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+
+Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.

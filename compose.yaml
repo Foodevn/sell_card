@@ -1,0 +1,48 @@
+# Môi trường DEV cho Next.js (thư mục sell_card_web).
+# Container chỉ cung cấp Node.js; cài package và chạy app bằng lệnh tường minh:
+#
+#   docker compose up -d --build           # bật container (chưa chạy app)
+#   docker compose exec web npm i          # cài package
+#   docker compose exec web npm run dev    # chạy app tại http://localhost:3000 (Ctrl+C để dừng)
+#   docker compose exec web bash           # mở shell trong container
+#   docker compose down                    # tắt container (giữ volume)
+#   docker compose down -v                 # tắt container và xoá node_modules/.next trong volume
+name: sell_card
+
+services:
+  web:
+    build:
+      # Build context chỉ là thư mục docker/web (Dockerfile không COPY gì từ source code).
+      context: ./docker/web
+      dockerfile: Dockerfile
+    image: sell_card-web:dev
+    init: true # Ctrl+C / docker compose down dừng container ngay
+    working_dir: /app
+    ports:
+      - "${WEB_PORT:-3000}:3000"
+    volumes:
+      # Mount source code của app Next.js vào /app.
+      - ./sell_card_web:/app
+      # node_modules và .next nằm trong volume riêng của Docker:
+      # - không đè lên node_modules của máy host (binary Windows không chạy được trên Linux, và ngược lại)
+      # - đọc ghi nhanh hơn nhiều so với thư mục mount từ Windows
+      - web_node_modules:/app/node_modules
+      - web_next:/app/.next
+    environment:
+      # Docker Desktop trên Windows/macOS không chuyển sự kiện đổi file từ host vào container,
+      # nên phải bật polling để hot reload hoạt động (đơn vị: ms).
+      #   - WATCHPACK_POLLING: watcher của Next (route mới, .env, tsconfig...)
+      #   - WATCH_POLL_INTERVAL_MS: watcher của Turbopack (đọc trong sell_card_web/next.config.ts)
+      # Code nằm trong filesystem của WSL2 hoặc chạy Docker trên Linux: đặt WATCH_POLL_INTERVAL_MS=0 để tắt polling.
+      WATCHPACK_POLLING: ${WATCH_POLL_INTERVAL_MS:-1000}
+      WATCH_POLL_INTERVAL_MS: ${WATCH_POLL_INTERVAL_MS:-1000}
+      # Server Next trong container gọi Supabase local (Supabase CLI chạy trên máy host)
+      # qua host.docker.internal; trình duyệt vẫn dùng NEXT_PUBLIC_SUPABASE_URL (127.0.0.1:54321).
+      SUPABASE_INTERNAL_URL: http://host.docker.internal:54321
+    extra_hosts:
+      # Cần cho Linux; Docker Desktop (Windows/macOS) đã có sẵn host.docker.internal.
+      - "host.docker.internal:host-gateway"
+
+volumes:
+  web_node_modules:
+  web_next:
