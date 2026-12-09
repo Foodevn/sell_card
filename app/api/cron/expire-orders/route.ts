@@ -11,9 +11,15 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: 'unauthorized' }, { status: 401 })
   }
   const admin = createAdminClient()
-  const [holds, orders] = await Promise.all([admin.rpc('release_expired_holds'), admin.rpc('expire_unpaid_orders')])
+  const [holds, orders] = await Promise.all([
+    admin.rpc('release_expired_holds'),
+    admin.rpc('expire_unpaid_orders'),
+  ])
   if (holds.error || orders.error) {
-    return NextResponse.json({ error: holds.error?.message ?? orders.error?.message }, { status: 500 })
+    return NextResponse.json(
+      { error: holds.error?.message ?? orders.error?.message },
+      { status: 500 },
+    )
   }
   return NextResponse.json({ released_holds: holds.data, expired_orders: orders.data })
 }

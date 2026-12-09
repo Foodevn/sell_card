@@ -25,6 +25,8 @@ export function errorMessage(error: unknown): string {
         : ''
   const code = Object.keys(MESSAGES).find((k) => raw === k || raw.startsWith(`${k}`))
   if (code) return MESSAGES[code]
+  if (raw.includes('duplicate key'))
+    return 'Dữ liệu bị trùng: mã, slug hoặc số chứng nhận đã tồn tại.'
   return raw || 'Đã có lỗi xảy ra, vui lòng thử lại.'
 }
 

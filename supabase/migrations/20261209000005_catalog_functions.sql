@@ -421,7 +421,7 @@ begin
     'to_process', (select count(*) from public.orders where status in ('confirmed', 'paid', 'packing')),
     'awaiting_payment', (select count(*) from public.orders where status = 'pending_payment'),
     'daily', coalesce((
-      select jsonb_agg(jsonb_build_object('day', d::date, 'revenue', coalesce(r.revenue, 0), 'orders', coalesce(r.orders, 0)) order by d)
+      select jsonb_agg(jsonb_build_object('day', (d at time zone v_tz)::date, 'revenue', coalesce(r.revenue, 0), 'orders', coalesce(r.orders, 0)) order by d)
         from generate_series(v_today - interval '13 days', v_today, interval '1 day') d
         left join (
           select date_trunc('day', created_at at time zone v_tz) as day, sum(total) as revenue, count(*) as orders

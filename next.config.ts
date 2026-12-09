@@ -5,6 +5,10 @@ const supabaseUrl = new URL(process.env.NEXT_PUBLIC_SUPABASE_URL ?? 'http://127.
 const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
+  experimental: {
+    // Admin tải ảnh thẻ (tối đa 2 ảnh × 5 MB) qua Server Action.
+    serverActions: { bodySizeLimit: '12mb' },
+  },
   turbopack: {
     rules: {
       '*.css': {

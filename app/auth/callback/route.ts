@@ -19,7 +19,10 @@ export async function GET(request: NextRequest) {
       const guestId = verifyGuestId(store.get(GUEST_COOKIE)?.value)
       store.delete(GUEST_COOKIE)
       if (guestId && data.user && guestId !== data.user.id) {
-        await createAdminClient().rpc('transfer_guest_data', { p_from: guestId, p_to: data.user.id })
+        await createAdminClient().rpc('transfer_guest_data', {
+          p_from: guestId,
+          p_to: data.user.id,
+        })
       }
       return NextResponse.redirect(new URL(next, url.origin))
     }

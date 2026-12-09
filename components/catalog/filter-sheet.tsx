@@ -12,10 +12,13 @@ export function FilterSheet({ count, children }: { count: number; children: Reac
   const pathname = usePathname()
   const searchParams = useSearchParams()
 
-  // Đóng bảng sau khi chọn một bộ lọc (URL đổi).
-  useEffect(() => {
+  // Đóng bảng sau khi chọn một bộ lọc (URL đổi): chỉnh state ngay khi render, không cần effect.
+  const url = `${pathname}?${searchParams}`
+  const [lastUrl, setLastUrl] = useState(url)
+  if (url !== lastUrl) {
+    setLastUrl(url)
     setOpen(false)
-  }, [pathname, searchParams])
+  }
 
   useEffect(() => {
     if (!open) return

@@ -782,6 +782,18 @@ export type Database = {
       }
       _release_holds: { Args: { p_ids: string[] }; Returns: undefined }
       admin_dashboard: { Args: Record<PropertyKey, never>; Returns: Json }
+      audit_log_page: {
+        Args: { p_entity?: string; p_limit?: number; p_offset?: number }
+        Returns: {
+          action: string
+          actor_email: string
+          created_at: string
+          diff: Json
+          entity: string
+          entity_id: string
+          id: number
+        }[]
+      }
       browse_cards: { Args: { p: Json }; Returns: Json }
       browse_graded: { Args: { p: Json }; Returns: Json }
       browse_products: { Args: { p: Json }; Returns: Json }
@@ -791,6 +803,7 @@ export type Database = {
       confirm_manual_payment: { Args: { p_order_id: string }; Returns: undefined }
       expire_unpaid_orders: { Args: Record<PropertyKey, never>; Returns: number }
       f_unaccent: { Args: { '': string }; Returns: string }
+      find_user_by_email: { Args: { p_email: string }; Returns: string }
       get_card: { Args: { p_slug: string }; Returns: Json }
       get_graded_item: { Args: { p_id: string }; Returns: Json }
       get_product: { Args: { p_slug: string }; Returns: Json }
@@ -838,6 +851,16 @@ export type Database = {
       search_suggest: { Args: { p_q: string }; Returns: Json }
       set_hold_qty: { Args: { p_hold_id: string; p_qty: number }; Returns: string }
       slugify: { Args: { '': string }; Returns: string }
+      staff_directory: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          created_at: string
+          email: string
+          full_name: string
+          role: Database['public']['Enums']['staff_role']
+          user_id: string
+        }[]
+      }
       track_order: { Args: { p_code: string; p_phone: string }; Returns: Json }
       transfer_guest_data: { Args: { p_from: string; p_to: string }; Returns: undefined }
       update_order_status: {

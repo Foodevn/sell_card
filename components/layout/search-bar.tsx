@@ -9,17 +9,14 @@ export function SearchBar({ defaultValue = '' }: { defaultValue?: string }) {
   const router = useRouter()
   const listId = useId()
   const [q, setQ] = useState(defaultValue)
-  const [items, setItems] = useState<Suggestion[]>([])
+  const [results, setItems] = useState<Suggestion[]>([])
   const [open, setOpen] = useState(false)
   const [active, setActive] = useState(-1)
   const abort = useRef<AbortController | null>(null)
 
   useEffect(() => {
     const term = q.trim()
-    if (term.length < 2) {
-      setItems([])
-      return
-    }
+    if (term.length < 2) return
     const t = setTimeout(async () => {
       abort.current?.abort()
       abort.current = new AbortController()
@@ -37,6 +34,9 @@ export function SearchBar({ defaultValue = '' }: { defaultValue?: string }) {
     }, 200)
     return () => clearTimeout(t)
   }, [q])
+
+  // Gõ ít hơn 2 ký tự thì không gợi ý (kết quả cũ vẫn giữ trong state nhưng không hiện).
+  const items = q.trim().length < 2 ? [] : results
 
   const go = (s: Suggestion) => {
     setOpen(false)
