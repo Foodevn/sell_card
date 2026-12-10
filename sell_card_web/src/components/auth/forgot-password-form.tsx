@@ -2,8 +2,8 @@
 
 import { useState, useTransition, type FormEvent } from "react";
 
-import { AuthNotice } from "@/components/auth/auth-notice";
 import { FormField, inputClass } from "@/components/ui/form-field";
+import { FormNotice } from "@/components/ui/form-notice";
 import { useAuth } from "@/hooks/use-auth";
 import { useFormValidation, type FieldErrors } from "@/hooks/use-form-validation";
 import { EMAIL_ERROR, isValidEmail } from "@/lib/validation";
@@ -51,7 +51,7 @@ export function ForgotPasswordForm() {
       <button type="submit" disabled={pending} className="btn-primary mt-1 w-full">
         {pending ? "Đang gửi…" : "Gửi link đặt lại mật khẩu"}
       </button>
-      <AuthNotice message={notice} />
+      <FormNotice message={notice} />
     </form>
   );
 }

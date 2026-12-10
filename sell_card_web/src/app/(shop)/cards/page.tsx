@@ -5,7 +5,7 @@ import { Suspense, type ReactNode } from "react";
 import { CardList } from "@/components/card/card-list";
 import { ActiveFilterChips } from "@/components/catalog/active-filter-chips";
 import { CatalogSidebar, CatalogToolbar } from "@/components/catalog/catalog-filters";
-import { CatalogPagination } from "@/components/catalog/catalog-pagination";
+import { Pagination } from "@/components/ui/pagination";
 import { ROUTES } from "@/constants/routes";
 import { parseListCardsQuery, toUrlSearchParams, type CatalogFacetsDto } from "@/models/dto/card.dto";
 import { cardService } from "@/services/card.service";
@@ -64,7 +64,7 @@ async function Catalog({ searchParams }: { searchParams: PageProps<"/cards">["se
           </div>
         }
       />
-      <CatalogPagination params={params} page={page} pageCount={pageCount} />
+      <Pagination basePath={ROUTES.cards} params={params} page={page} pageCount={pageCount} />
       {cards.length > 0 && (
         <p className="tabular px-4 py-4 font-mono text-xs text-mute sm:px-5">
           {pageCount > 1

@@ -1,18 +1,19 @@
 import Link from "next/link";
 
 import { ChevronLeftIcon, ChevronRightIcon } from "@/components/ui/icons";
-import { CATALOG_PARAMS } from "@/constants/catalog";
-import { ROUTES } from "@/constants/routes";
 import { cx } from "@/lib/format";
 
-// Phân trang danh mục: link thường (chạy cả khi chưa tải JavaScript, chia sẻ được), giữ nguyên bộ lọc.
+// Phân trang dùng chung (danh mục, quản trị người dùng): link thường (chạy cả khi chưa tải JavaScript,
+// chia sẻ được), giữ nguyên các tham số lọc khác trên URL. Trang 1 thì bỏ tham số `page`.
 
-function pageHref(params: URLSearchParams, page: number): string {
+const PAGE_PARAM = "page";
+
+function pageHref(basePath: string, params: URLSearchParams, page: number): string {
   const next = new URLSearchParams(params);
-  if (page <= 1) next.delete(CATALOG_PARAMS.page);
-  else next.set(CATALOG_PARAMS.page, String(page));
+  if (page <= 1) next.delete(PAGE_PARAM);
+  else next.set(PAGE_PARAM, String(page));
   const query = next.toString();
-  return query ? `${ROUTES.cards}?${query}` : ROUTES.cards;
+  return query ? `${basePath}?${query}` : basePath;
 }
 
 /** Số trang cần hiện: trang đầu, trang cuối và hai bên trang hiện tại; null là dấu "…". */
@@ -26,19 +27,23 @@ function pageItems(page: number, pageCount: number): Array<number | null> {
 
 const cell = "grid min-h-11 min-w-11 place-items-center px-3 font-mono text-sm";
 
-export function CatalogPagination({
+export function Pagination({
+  basePath,
   params,
   page,
   pageCount,
 }: {
+  /** Đường dẫn trang, vd. ROUTES.cards. */
+  basePath: string;
+  /** Tham số hiện tại trên URL (bộ lọc, sắp xếp). */
   params: URLSearchParams;
   page: number;
   pageCount: number;
 }) {
   if (pageCount <= 1) return null;
 
-  const prev = page > 1 ? pageHref(params, page - 1) : null;
-  const next = page < pageCount ? pageHref(params, page + 1) : null;
+  const prev = page > 1 ? pageHref(basePath, params, page - 1) : null;
+  const next = page < pageCount ? pageHref(basePath, params, page + 1) : null;
 
   return (
     <nav aria-label="Phân trang" className="flex items-stretch border-b border-rule">
@@ -67,7 +72,7 @@ export function CatalogPagination({
                   {item}
                 </span>
               ) : (
-                <Link href={pageHref(params, item)} className={cx(cell, "tabular hover:bg-cell")}>
+                <Link href={pageHref(basePath, params, item)} className={cx(cell, "tabular hover:bg-cell")}>
                   <span className="sr-only">Trang </span>
                   {item}
                 </Link>

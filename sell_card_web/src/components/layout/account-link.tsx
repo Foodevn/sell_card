@@ -13,7 +13,8 @@ export function AccountLink() {
       className="flex h-full items-center gap-2 px-3 font-mono text-sm whitespace-nowrap hover:bg-cell focus-visible:-outline-offset-2 sm:px-5"
     >
       <UserIcon />
-      <span className="hidden sm:inline">Đăng nhập</span>
+      {/* Từ md ô tìm kiếm nằm cùng hàng: chỉ hiện icon tới xl để ô tìm kiếm đủ rộng. */}
+      <span className="hidden sm:inline md:hidden xl:inline">Đăng nhập</span>
     </Link>
   );
 }

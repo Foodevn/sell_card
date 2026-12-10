@@ -3,10 +3,10 @@
 import Link from "next/link";
 import { useState, useTransition, type FormEvent, type MouseEvent } from "react";
 
-import { AuthNotice } from "@/components/auth/auth-notice";
 import { AuthDivider, OAuthButtons } from "@/components/auth/oauth-buttons";
 import { PasswordInput } from "@/components/auth/password-input";
 import { FormField, inputClass } from "@/components/ui/form-field";
+import { FormNotice } from "@/components/ui/form-notice";
 import { ROUTES } from "@/constants/routes";
 import { useAuth } from "@/hooks/use-auth";
 import { useFormValidation, type FieldErrors } from "@/hooks/use-form-validation";
@@ -82,7 +82,7 @@ function EmailLogin() {
       <button type="submit" disabled={pending} className="btn-primary mt-1 w-full">
         {pending ? "Đang đăng nhập…" : "Đăng nhập"}
       </button>
-      <AuthNotice message={notice} />
+      <FormNotice message={notice} />
     </form>
   );
 }
@@ -160,7 +160,7 @@ function PhoneLogin() {
       <button type="submit" disabled={pending} className="btn-primary mt-1 w-full">
         {pending ? "Đang đăng nhập…" : "Đăng nhập"}
       </button>
-      <AuthNotice message={notice} />
+      <FormNotice message={notice} />
     </form>
   );
 }

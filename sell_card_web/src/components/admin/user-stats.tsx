@@ -1,0 +1,65 @@
+import Link from "next/link";
+
+import { ROUTES } from "@/constants/routes";
+import { USER_PARAMS, type UserRole, type UserStatus } from "@/constants/users";
+import { cx } from "@/lib/format";
+import type { UserStatsDto } from "@/models/dto/user.dto";
+
+// Ô thống kê đầu trang; mỗi ô là link lọc nhanh theo vai trò hoặc trạng thái.
+
+interface Tile {
+  label: string;
+  count: number;
+  role?: UserRole;
+  status?: UserStatus;
+}
+
+export function UserStats({
+  stats,
+  role,
+  status,
+}: {
+  stats: UserStatsDto;
+  /** Bộ lọc đang chọn, để đánh dấu ô tương ứng. */
+  role?: UserRole;
+  status?: UserStatus;
+}) {
+  const tiles: Tile[] = [
+    { label: "Tất cả", count: stats.total },
+    { label: "Khách hàng", count: stats.byRole.customer, role: "customer" },
+    { label: "Nhân viên", count: stats.byRole.staff, role: "staff" },
+    { label: "Quản trị", count: stats.byRole.admin, role: "admin" },
+    { label: "Chưa xác minh", count: stats.byStatus.unverified, status: "unverified" },
+    { label: "Đã khóa", count: stats.byStatus.locked, status: "locked" },
+  ];
+
+  return (
+    <nav aria-label="Lọc nhanh" className="overflow-hidden border-b border-rule">
+      <ul className="-mr-px -mb-px grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6">
+        {tiles.map((tile) => {
+          const params = new URLSearchParams();
+          if (tile.role) params.set(USER_PARAMS.role, tile.role);
+          if (tile.status) params.set(USER_PARAMS.status, tile.status);
+          const href = params.size > 0 ? `${ROUTES.adminUsers}?${params}` : ROUTES.adminUsers;
+          const active = tile.role === role && tile.status === status;
+
+          return (
+            <li key={tile.label} className="border-r border-b border-rule">
+              <Link
+                href={href}
+                aria-current={active ? "page" : undefined}
+                className={cx(
+                  "flex h-full flex-col gap-1 px-4 py-3 hover:bg-cell focus-visible:-outline-offset-2 sm:px-6",
+                  active && "bg-cell shadow-[inset_0_-3px_0_var(--color-accent)]",
+                )}
+              >
+                <span className="text-sm text-mute">{tile.label}</span>
+                <span className="tabular font-mono text-2xl leading-none font-bold">{tile.count}</span>
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </nav>
+  );
+}

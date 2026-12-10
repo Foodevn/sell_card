@@ -2,7 +2,7 @@
 
 import { useState, useTransition, type ReactElement } from "react";
 
-import { AuthNotice } from "@/components/auth/auth-notice";
+import { FormNotice } from "@/components/ui/form-notice";
 import { useAuth, type OAuthProvider } from "@/hooks/use-auth";
 
 // Đăng nhập bằng Google / Facebook (Supabase Auth, OAuth). Logo dùng đúng màu của từng hãng như nút đăng nhập chuẩn.
@@ -85,7 +85,7 @@ export function OAuthButtons() {
           </button>
         ))}
       </div>
-      <AuthNotice message={notice} />
+      <FormNotice message={notice} />
     </div>
   );
 }

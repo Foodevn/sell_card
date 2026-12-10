@@ -98,6 +98,15 @@ export const UserIcon = (props: IconProps) => (
   </Icon>
 );
 
+export const DashboardIcon = (props: IconProps) => (
+  <Icon {...props}>
+    <rect x="4" y="4" width="7" height="7" />
+    <rect x="13" y="4" width="7" height="7" />
+    <rect x="4" y="13" width="7" height="7" />
+    <rect x="13" y="13" width="7" height="7" />
+  </Icon>
+);
+
 export const ChevronLeftIcon = (props: IconProps) => (
   <Icon {...props}>
     <path d="M14.5 6l-6 6 6 6" />

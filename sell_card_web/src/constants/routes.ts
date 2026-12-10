@@ -8,6 +8,9 @@ export const ROUTES = {
   login: "/login",
   signup: "/signup",
   forgotPassword: "/forgot-password",
+  admin: "/admin",
+  adminUsers: "/admin/users",
+  adminUser: (id: string) => `/admin/users/${encodeURIComponent(id)}`,
 } as const;
 
 export const API_ROUTES = {

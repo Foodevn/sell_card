@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Suspense, type ReactNode } from "react";
 
 import { AccountLink } from "@/components/layout/account-link";
+import { AdminLink } from "@/components/layout/admin-link";
 import { CartButton } from "@/components/layout/cart-button";
 import { HeaderSearch } from "@/components/layout/header-search";
 import { MainNav, MainNavFallback } from "@/components/layout/main-nav";
@@ -77,11 +78,14 @@ function Footer() {
           </div>
         ))}
       </div>
-      <div className="frame border-t border-rule px-4 py-4 text-xs text-mute sm:px-5">
+      <div className="frame flex flex-wrap items-start justify-between gap-x-6 gap-y-3 border-t border-rule px-4 py-4 text-xs text-mute sm:px-5">
         <p className="max-w-3xl">
           {SITE.name} là shop độc lập. Pokémon, One Piece, Yu-Gi-Oh! và Magic: The Gathering là thương hiệu của các chủ sở
           hữu tương ứng; tên game chỉ dùng để mô tả sản phẩm. Giá và hình trên trang hiện là dữ liệu mẫu.
         </p>
+        <Link href={ROUTES.adminUsers} className="inline-flex min-h-6 items-center underline underline-offset-2 hover:text-ink">
+          Trang quản trị
+        </Link>
       </div>
     </footer>
   );
@@ -113,6 +117,9 @@ export function MainLayout({ children }: { children: ReactNode }) {
           </Link>
           <div className="hidden flex-1 border-l border-rule md:block">
             <HeaderSearch />
+          </div>
+          <div className="hidden border-l border-rule md:block">
+            <AdminLink />
           </div>
           <div className="ml-auto border-l border-rule md:ml-0">
             <AccountLink />

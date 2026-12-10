@@ -3,6 +3,7 @@ import "server-only";
 import type { CardCondition } from "@/constants/card-conditions";
 import type { GameCode } from "@/constants/games";
 import type { CardLanguage, ProductType } from "@/constants/products";
+import { normalize } from "@/lib/text";
 import type { Card } from "@/models/card.model";
 
 import { SAMPLE_CARDS } from "./sample-data";
@@ -12,14 +13,6 @@ import { SAMPLE_CARDS } from "./sample-data";
 // bên dưới, service / controller / UI không phải đổi.
 
 // ---- Tìm kiếm: bỏ dấu tiếng Việt và chấp nhận gõ sai 1 ký tự (giống unaccent + pg_trgm sau này).
-
-function normalize(text: string): string {
-  return text
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
-    .replace(/đ/g, "d");
-}
 
 /** Hai chuỗi khác nhau tối đa 1 lần thêm / xoá / đổi ký tự. */
 function withinOneEdit(a: string, b: string): boolean {

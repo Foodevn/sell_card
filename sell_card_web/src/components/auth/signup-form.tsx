@@ -2,10 +2,10 @@
 
 import { useState, useTransition, type FormEvent } from "react";
 
-import { AuthNotice } from "@/components/auth/auth-notice";
 import { AuthDivider, OAuthButtons } from "@/components/auth/oauth-buttons";
 import { PasswordInput } from "@/components/auth/password-input";
 import { FormField, inputClass } from "@/components/ui/form-field";
+import { FormNotice } from "@/components/ui/form-notice";
 import { useAuth } from "@/hooks/use-auth";
 import { useFormValidation, type FieldErrors } from "@/hooks/use-form-validation";
 import { EMAIL_ERROR, isValidEmail, isValidPhone, normalizePhone, PASSWORD_MIN_LENGTH, PHONE_ERROR } from "@/lib/validation";
@@ -122,7 +122,7 @@ export function SignupForm() {
         <button type="submit" disabled={pending} className="btn-primary w-full">
           {pending ? "Đang tạo tài khoản…" : "Tạo tài khoản"}
         </button>
-        <AuthNotice message={notice} />
+        <FormNotice message={notice} />
       </form>
 
       <AuthDivider>hoặc đăng ký nhanh với</AuthDivider>

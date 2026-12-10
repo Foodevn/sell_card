@@ -95,6 +95,15 @@ Thêm sản phẩm: thêm một dòng vào file của game tương ứng, web t�
 
 Khi có Supabase, chỉ cần sửa thân các hàm trong `hooks/use-auth.ts` (ghi chú trong file nói rõ hàm nào gọi API nào của `supabase.auth`); các form không phải đổi.
 
+### Trang quản trị (`/admin`)
+
+- `/admin/users`: quản lý người dùng. Có ô thống kê (bấm để lọc nhanh), tìm theo tên không dấu, email hoặc số điện thoại, lọc vai trò và trạng thái, sắp xếp, phân trang.
+- `/admin/users/[id]`: chi tiết người dùng, kèm thao tác đổi vai trò, khóa / mở khóa, gửi email đặt lại mật khẩu.
+- Mở từ nút "Quản trị" trên header (màn từ 768px) hoặc link "Trang quản trị" ở chân trang.
+- Layout riêng `layouts/admin-layout.tsx`, route group `app/(admin)/`.
+- Người dùng là dữ liệu mẫu trong `repositories/sample-data/users.ts`.
+- Thao tác **chưa lưu vào database**: `hooks/use-admin-user-actions.ts` trả lỗi "chưa nối". Chưa có đăng nhập nên **ai cũng mở được trang này**. Trước khi chạy thật cần chặn `/admin` ở server, chỉ cho tài khoản nhân viên / quản trị, và kiểm tra lại quyền trong từng API.
+
 ## Getting Started
 
 First, run the development server:
