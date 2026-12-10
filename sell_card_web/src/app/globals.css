@@ -1,26 +1,236 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+/* Tech Grid (docs/spec.md, "Thiết kế"): nền xám, lưới kẻ mảnh, chữ đen, một màu nhấn cam.
+   Cam chỉ dùng làm NỀN (chữ đen trên cam đạt 6.6:1); không dùng cam làm màu chữ trên nền xám (2.3:1). */
+@theme {
+  --color-ground: #e9e9e9;
+  --color-cell: #f4f4f4;
+  --color-rule: #cfcfcf;
+  --color-ink: #111111;
+  --color-mute: #595959;
+  --color-accent: #ff6b1a;
+  --color-slab: #151515;
+  --color-stock: #1b7a3c;
+  --color-sold: #b42318;
+
+  --breakpoint-xs: 26rem;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: var(--font-be-vietnam), system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains), ui-monospace, monospace;
+  /* Font pixel không có dấu tiếng Việt: chỉ dùng cho tiêu đề tiếng Anh. */
+  --font-pixel: var(--font-silkscreen), var(--font-jetbrains), monospace;
 }
 
-@media (prefers-color-scheme: dark) {
+@layer base {
   :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+    color-scheme: light;
+  }
+
+  html {
+    -webkit-tap-highlight-color: transparent;
+    /* Header dính không che ô đang focus hay anchor (#checkout-phone...). */
+    scroll-padding-top: calc(var(--header-h) + 0.75rem);
+  }
+
+  body {
+    background: var(--color-ground);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-size: 1rem;
+    line-height: 1.55;
+    overflow-x: clip;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-ink);
+    outline-offset: 2px;
+  }
+
+  button,
+  a,
+  label,
+  select,
+  summary {
+    touch-action: manipulation;
+  }
+
+  button:not(:disabled),
+  select,
+  summary,
+  [role="button"] {
+    cursor: pointer;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+@layer components {
+  /* Khung trang: cột giữa có 2 đường kẻ dọc, mỗi section là một hàng ô. */
+  .frame {
+    margin-inline: auto;
+    width: 100%;
+    max-width: 80rem;
+    border-inline: 1px solid var(--color-rule);
+  }
+
+  /* Nút chính: góc vát. Vát bằng ::before để viền focus của nút không bị clip-path cắt mất. */
+  .btn-primary {
+    position: relative;
+    isolation: isolate;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    min-height: 3rem;
+    padding-inline: 1.25rem;
+    font-family: var(--font-mono);
+    font-weight: 600;
+    font-size: 0.9375rem;
+    color: var(--color-ink);
+    transition: transform 120ms ease-out;
+  }
+  .btn-primary::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: var(--color-accent);
+    clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 12px 100%, 0 calc(100% - 12px));
+    transition: background-color 120ms ease-out;
+  }
+  .btn-primary:hover::before {
+    background: #ff7f3a;
+  }
+  .btn-primary:active {
+    transform: translateY(1px);
+  }
+  .btn-primary:disabled {
+    cursor: not-allowed;
+    color: var(--color-mute);
+  }
+  .btn-primary:disabled::before {
+    background: var(--color-rule);
+  }
+
+  .btn-secondary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    min-height: 3rem;
+    padding-inline: 1.25rem;
+    border: 1px solid var(--color-ink);
+    font-family: var(--font-mono);
+    font-size: 0.9375rem;
+    font-weight: 600;
+    transition: background-color 120ms ease-out;
+  }
+  .btn-secondary:hover {
+    background: var(--color-cell);
+  }
+
+  /* Ô vuông cam đánh dấu góc. */
+  .tick {
+    display: inline-block;
+    width: 0.5625rem;
+    height: 0.5625rem;
+    background: var(--color-accent);
+    flex: none;
+  }
+
+  /* Khung ngắm: 2 góc vuông đối nhau + nền ô lưới 40px. */
+  .viewfinder {
+    position: relative;
+    background-color: var(--color-ground);
+    background-image:
+      linear-gradient(to right, rgb(207 207 207 / 0.55) 1px, transparent 1px),
+      linear-gradient(to bottom, rgb(207 207 207 / 0.55) 1px, transparent 1px);
+    background-size: 40px 40px;
+    background-position: center;
+  }
+  .viewfinder::before,
+  .viewfinder::after {
+    content: "";
+    position: absolute;
+    width: 1.75rem;
+    height: 1.75rem;
+    border: 2px solid var(--color-ink);
+    pointer-events: none;
+  }
+  .viewfinder::before {
+    top: 0.875rem;
+    left: 0.875rem;
+    border-right: 0;
+    border-bottom: 0;
+  }
+  .viewfinder::after {
+    right: 0.875rem;
+    bottom: 0.875rem;
+    border-left: 0;
+    border-top: 0;
+  }
+
+  /* Lớp ánh holo theo vị trí con trỏ (biến --mx, --my do HoloTilt đặt). */
+  .holo-sheen {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    border-radius: inherit;
+    mix-blend-mode: overlay;
+    opacity: 0;
+    transition: opacity 200ms ease-out;
+    background:
+      radial-gradient(circle at var(--mx, 50%) var(--my, 50%), rgb(255 255 255 / 0.6), transparent 45%),
+      linear-gradient(
+        115deg,
+        transparent 20%,
+        rgb(255 0 150 / 0.2) 36%,
+        rgb(0 220 255 / 0.22) 50%,
+        rgb(255 230 0 / 0.2) 64%,
+        transparent 80%
+      );
+    background-size:
+      100% 100%,
+      250% 250%;
+    background-position:
+      center,
+      var(--mx, 50%) var(--my, 50%);
+  }
+  [data-holo-active] .holo-sheen {
+    opacity: 1;
+  }
+
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Chiều cao header (dùng cho cột lọc dính và scroll-margin). */
+:root {
+  --header-h: calc(7rem + 2px);
+}
+@media (min-width: 48rem) {
+  :root {
+    --header-h: calc(4rem + 1px);
+  }
+}
+
+/* Bảng lọc trên điện thoại trượt từ dưới lên. */
+@keyframes sheet-up {
+  from {
+    transform: translateY(100%);
+  }
+}
+.sheet[open] {
+  animation: sheet-up 240ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }

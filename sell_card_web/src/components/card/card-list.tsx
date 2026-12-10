@@ -1,24 +1,39 @@
+import type { ReactNode } from "react";
+
 import { CardItem } from "@/components/card/card-item";
-import type { CardDto } from "@/models/dto/card.dto";
+import { cx } from "@/lib/format";
+import type { CardSummaryDto } from "@/models/dto/card.dto";
 
 interface CardListProps {
-  cards: CardDto[];
-  emptyMessage?: string;
+  cards: CardSummaryDto[];
+  /** Nội dung khi không có thẻ nào (nên kèm hành động, ví dụ link xoá bộ lọc). */
+  empty?: ReactNode;
+  /** "dense": 2 cột điện thoại, 4–5 cột máy tính (trang danh mục). "showcase": tối đa 4 cột. */
+  variant?: "dense" | "showcase";
+  /** Số ô đầu tiên được tải ảnh sớm. */
+  priorityCount?: number;
 }
 
-// Nhận dữ liệu qua props; việc lấy dữ liệu do page (server) hoặc hook (client) lo.
-export function CardList({ cards, emptyMessage = "Chưa có thẻ nào." }: CardListProps) {
+const COLUMNS = {
+  dense: "grid-cols-2 md:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5",
+  showcase: "grid-cols-2 md:grid-cols-4",
+} as const;
+
+// Lưới kẻ ô như tủ trưng bày: mỗi ô có viền phải + dưới; khung ngoài cắt viền phải của cột cuối.
+export function CardList({ cards, empty = "Chưa có sản phẩm nào.", variant = "dense", priorityCount = 0 }: CardListProps) {
   if (cards.length === 0) {
-    return <p className="text-sm text-zinc-500">{emptyMessage}</p>;
+    return <div className="px-4 py-16 text-center text-mute">{empty}</div>;
   }
 
   return (
-    <ul className="grid grid-cols-2 gap-4 md:grid-cols-4">
-      {cards.map((card) => (
-        <li key={card.id}>
-          <CardItem card={card} />
-        </li>
-      ))}
-    </ul>
+    <div className="overflow-hidden">
+      <ul className={cx("-mr-px grid", COLUMNS[variant])}>
+        {cards.map((card, index) => (
+          <li key={card.id} className="border-r border-b border-rule">
+            <CardItem card={card} priority={index < priorityCount} />
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }

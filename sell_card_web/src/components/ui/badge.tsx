@@ -1,22 +1,36 @@
 import type { ReactNode } from "react";
 
+import { cx } from "@/lib/format";
+
 // Component UI dùng chung: không biết gì về nghiệp vụ, chỉ nhận props để hiển thị.
+// Màu trạng thái theo docs/spec.md: xanh lá còn hàng, đỏ hết hàng, cam pre-order.
+// Luôn kèm chữ, không truyền đạt trạng thái chỉ bằng màu.
 const TONE_CLASSES = {
-  neutral: "bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300",
-  success: "bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-300",
-  danger: "bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-300",
+  neutral: "border border-rule text-ink",
+  ink: "bg-ink text-white",
+  success: "bg-stock text-white",
+  danger: "bg-sold text-white",
+  accent: "bg-accent text-ink",
+  slab: "bg-slab text-accent",
 } as const;
 
 export type BadgeTone = keyof typeof TONE_CLASSES;
 
 interface BadgeProps {
   tone?: BadgeTone;
+  className?: string;
   children: ReactNode;
 }
 
-export function Badge({ tone = "neutral", children }: BadgeProps) {
+export function Badge({ tone = "neutral", className, children }: BadgeProps) {
   return (
-    <span className={`rounded px-2 py-0.5 text-xs font-medium ${TONE_CLASSES[tone]}`}>
+    <span
+      className={cx(
+        "inline-flex items-center gap-1 px-1.5 py-0.5 font-mono text-xs leading-tight font-semibold whitespace-nowrap",
+        TONE_CLASSES[tone],
+        className,
+      )}
+    >
       {children}
     </span>
   );

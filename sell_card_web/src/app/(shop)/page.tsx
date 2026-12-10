@@ -1,31 +1,182 @@
+import Link from "next/link";
 import { Suspense } from "react";
 
+import { CardArt } from "@/components/card/card-art";
 import { CardList } from "@/components/card/card-list";
-import { CardSearch } from "@/components/card/card-search";
+import { HomeHero } from "@/components/home/home-hero";
+import { PreorderCountdown } from "@/components/home/preorder-countdown";
+import { GameDot } from "@/components/ui/game-dot";
+import { BoxIcon, CameraIcon, ReturnIcon, ShieldIcon } from "@/components/ui/icons";
+import { CATALOG_PARAMS } from "@/constants/catalog";
+import { GAME_CODES, GAME_SHORT_LABELS } from "@/constants/games";
+import { ROUTES } from "@/constants/routes";
+import { formatDate, formatVnd } from "@/lib/format";
 import { cardService } from "@/services/card.service";
 
+// Trang chủ. Dữ liệu lấy qua service trong các Server Component con, mỗi phần bọc <Suspense>
+// để khi repository đọc database thật thì phần đó được stream lúc request (cacheComponents).
 export default function HomePage() {
   return (
-    <div className="flex flex-col gap-10">
-      <section className="flex flex-col gap-4">
-        <h1 className="text-2xl font-bold">Thẻ nổi bật</h1>
-        <Suspense fallback={<p className="text-sm text-zinc-500">Đang tải...</p>}>
-          <FeaturedCards />
+    <>
+      <Suspense fallback={<div className="h-[38rem] border-b border-rule" />}>
+        <Hero />
+      </Suspense>
+
+      <Suspense fallback={<div className="h-[4.5rem] border-b border-rule" />}>
+        <GameStrip />
+      </Suspense>
+
+      <Suspense fallback={<div className="h-64 border-b border-rule" />}>
+        <DropBento />
+      </Suspense>
+
+      <section aria-labelledby="new-title">
+        <div className="flex items-end justify-between gap-4 border-b border-rule px-4 pt-8 pb-4 sm:px-6">
+          <h2 id="new-title" className="font-pixel text-3xl leading-none sm:text-4xl">
+            NEW IN
+          </h2>
+          <Link href={`${ROUTES.cards}?${CATALOG_PARAMS.sort}=newest`} className="font-mono text-sm underline underline-offset-4">
+            Xem hàng mới về
+          </Link>
+        </div>
+        <Suspense fallback={<div className="h-96" />}>
+          <NewArrivals />
         </Suspense>
       </section>
 
-      <section className="flex flex-col gap-4">
-        <h2 className="text-xl font-bold">Tìm thẻ</h2>
-        <CardSearch />
-      </section>
-    </div>
+      <TrustBand />
+    </>
   );
 }
 
-// Server Component: lấy dữ liệu qua service rồi truyền xuống component hiển thị.
-// Bọc trong <Suspense> để khi repository đọc database thật, phần này được stream lúc request
-// (yêu cầu của cacheComponents trong next.config.ts).
-async function FeaturedCards() {
-  const cards = await cardService.listCards({ limit: 8 });
-  return <CardList cards={cards} />;
+async function Hero() {
+  const [featured, facets] = await Promise.all([cardService.getFeatured(), cardService.getFacets()]);
+  return <HomeHero featured={featured} typeCounts={facets.types} />;
+}
+
+/** Dải các game: chấm màu nhận diện + tên + số sản phẩm. */
+async function GameStrip() {
+  const { games } = await cardService.getFacets();
+  const total = games.reduce((sum, game) => sum + game.count, 0);
+
+  return (
+    <nav aria-label="Chọn game" className="border-b border-rule">
+      <ul className="grid grid-cols-2 md:grid-cols-5">
+        <li className="col-span-2 border-b border-rule md:col-span-1 md:border-r md:border-b-0">
+          <Link href={ROUTES.cards} className="flex min-h-[4.5rem] items-center justify-between gap-3 px-4 hover:bg-cell sm:px-6">
+            <span className="font-semibold">Tất cả game</span>
+            <span className="tabular font-mono text-xs text-mute">{total}</span>
+          </Link>
+        </li>
+        {GAME_CODES.map((game, index) => (
+          <li
+            key={game}
+            className={`border-rule max-md:border-b ${index % 2 === 0 ? "max-md:border-r" : ""} ${index < GAME_CODES.length - 1 ? "md:border-r" : ""} max-md:[&:nth-last-child(-n+2)]:border-b-0`}
+          >
+            <Link
+              href={`${ROUTES.cards}?${CATALOG_PARAMS.game}=${game}`}
+              className="flex min-h-[4.5rem] items-center justify-between gap-3 px-4 hover:bg-cell sm:px-6"
+            >
+              <span className="flex items-center gap-2.5 font-semibold">
+                <GameDot game={game} className="size-2.5" />
+                {GAME_SHORT_LABELS[game]}
+              </span>
+              <span className="tabular font-mono text-xs text-mute">
+                {games.find((option) => option.value === game)?.count ?? 0}
+              </span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  );
+}
+
+/** Lưới bento: pre-order (ô tối), thẻ grade mới về, thẻ giá mềm cho người chơi. */
+async function DropBento() {
+  const [preorder, facets] = await Promise.all([cardService.getNextPreorder(), cardService.getFacets()]);
+  const gradedCount = facets.types.find((option) => option.value === "graded")?.count ?? 0;
+
+  return (
+    <section aria-label="Mở bán và gợi ý" className="grid border-b border-rule md:grid-cols-2 lg:grid-cols-4">
+      {preorder && preorder.preorderReleaseDate && (
+        <div className="grid gap-6 bg-slab p-5 text-white sm:grid-cols-[minmax(0,1fr)_9rem] sm:p-6 md:col-span-2 [&_:focus-visible]:outline-white">
+          <div className="flex flex-col justify-between gap-5">
+            <div>
+              <p className="flex items-center gap-2 font-mono text-xs text-[#bdbdbd]">
+                <span aria-hidden="true" className="tick" />
+                Đang nhận đặt trước · phát hành {formatDate(preorder.preorderReleaseDate)}
+              </p>
+              <h2 className="mt-3 text-2xl leading-tight font-bold">{preorder.name}</h2>
+              <p className="tabular mt-1 font-mono text-xl text-accent">{formatVnd(preorder.priceVnd)}</p>
+            </div>
+            <PreorderCountdown releaseDate={preorder.preorderReleaseDate} />
+            <div>
+              <Link href={ROUTES.card(preorder.id)} className="btn-primary">
+                Đặt trước
+              </Link>
+            </div>
+          </div>
+          <Link href={ROUTES.card(preorder.id)} aria-hidden="true" tabIndex={-1} className="hidden self-center sm:block">
+            <CardArt card={preorder} sizes="144px" />
+          </Link>
+        </div>
+      )}
+
+      <Link
+        href={`${ROUTES.cards}?${CATALOG_PARAMS.type}=graded`}
+        className="flex min-h-48 flex-col justify-between gap-6 border-rule p-5 hover:bg-cell max-md:border-b sm:p-6 md:border-r"
+      >
+        <p className="font-mono text-xs text-mute">Thẻ đã chấm điểm · {gradedCount} lá</p>
+        <div>
+          <h2 className="text-xl leading-tight font-bold">Thẻ PSA mới về tuần này</h2>
+          <p className="mt-2 text-sm text-mute">Có số chứng nhận để tra cứu và ảnh chụp hai mặt slab.</p>
+        </div>
+      </Link>
+
+      <Link
+        href={`${ROUTES.cards}?${CATALOG_PARAMS.type}=single&${CATALOG_PARAMS.maxPrice}=100000&${CATALOG_PARAMS.sort}=price-asc`}
+        className="flex min-h-48 flex-col justify-between gap-6 p-5 hover:bg-cell sm:p-6"
+      >
+        <p className="font-mono text-xs text-mute">Cho người chơi</p>
+        <div>
+          <h2 className="text-xl leading-tight font-bold">Thẻ lẻ dưới 100.000đ</h2>
+          <p className="mt-2 text-sm text-mute">Ráp deck nhanh, không cần mua cả hộp.</p>
+        </div>
+      </Link>
+    </section>
+  );
+}
+
+async function NewArrivals() {
+  const cards = await cardService.listNewArrivals(8);
+  return <CardList cards={cards} variant="showcase" />;
+}
+
+const TRUST_ITEMS = [
+  { icon: CameraIcon, title: "Ảnh chụp thật", text: "Thẻ trên 500.000đ được chụp đúng lá bạn nhận." },
+  { icon: ShieldIcon, title: "Hàng chính hãng", text: "Nhập từ nhà phân phối, kiểm tra từng lá trước khi bán." },
+  { icon: BoxIcon, title: "Đóng gói chống cong", text: "Sleeve, toploader, hộp cứng; bảo hiểm cho đơn giá trị cao." },
+  { icon: ReturnIcon, title: "Đổi trả 7 ngày", text: "Sai tình trạng so với mô tả thì đổi hoặc hoàn tiền." },
+];
+
+function TrustBand() {
+  return (
+    <section aria-label="Cam kết của shop">
+      <ul className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4">
+        {TRUST_ITEMS.map(({ icon: Icon, title, text }, index) => (
+          <li
+            key={title}
+            className={`flex gap-3 border-rule px-4 py-6 max-lg:border-b sm:px-6 ${index % 2 === 0 ? "sm:border-r" : ""} ${index < 3 ? "lg:border-r" : "lg:border-r-0"}`}
+          >
+            <Icon className="mt-0.5 flex-none" />
+            <div>
+              <h3 className="font-semibold">{title}</h3>
+              <p className="mt-1 text-sm text-mute">{text}</p>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
 }

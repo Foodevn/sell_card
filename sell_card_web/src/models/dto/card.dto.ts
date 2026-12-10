@@ -1,54 +1,190 @@
-import type { CardCondition } from "@/constants/card-conditions";
+import { CATALOG_PARAMS, isSortOption, type SortOption } from "@/constants/catalog";
+import { isCardCondition, type CardCondition } from "@/constants/card-conditions";
 import { isGameCode, type GameCode } from "@/constants/games";
-import type { Card } from "@/models/card.model";
+import {
+  isCardLanguage,
+  isProductType,
+  type CardFinish,
+  type CardLanguage,
+  type ProductType,
+} from "@/constants/products";
+import type { Card, CardArtPalette, Grade, Listing, PricePoint } from "@/models/card.model";
 
 // DTO: dữ liệu đi vào (query, body) và đi ra (response) giữa các tầng / client.
 // File này không chứa code chỉ chạy trên server, nên client component cũng import type được.
 
-/** Dữ liệu thẻ trả ra cho UI và API: chỉ báo còn hàng hay không, không lộ số tồn kho. */
-export interface CardDto {
+/** Tình trạng tồn kho trả ra ngoài: không lộ số lượng chính xác. */
+export type StockState = "in" | "low" | "out";
+
+const LOW_STOCK_THRESHOLD = 2;
+
+export interface ListingDto {
   id: string;
-  game: GameCode;
-  setCode: string;
-  number: string;
-  name: string;
-  condition: CardCondition;
+  condition: CardCondition | null;
   priceVnd: number;
+  stock: StockState;
+}
+
+/** Dữ liệu một ô sản phẩm trong lưới: đủ để hiện tên, set, tình trạng, giá. */
+export interface CardSummaryDto {
+  id: string;
+  game: GameCode | null;
+  productType: ProductType;
+  name: string;
+  setCode: string;
+  setName: string;
+  number: string;
+  rarity: string;
+  language: CardLanguage;
+  finish: CardFinish;
+  firstEdition: boolean;
+  imageUrl: string | null;
+  art: CardArtPalette;
+  grade: Grade | null;
+  preorderReleaseDate: string | null;
+  /** Giá thấp nhất trong các phiên bản còn hàng (hoặc thấp nhất nếu đã hết hàng). */
+  priceVnd: number;
+  /** Tình trạng ứng với giá ở trên. */
+  condition: CardCondition | null;
+  /** Số tình trạng đang có hàng. */
+  conditionsInStock: number;
   inStock: boolean;
 }
 
-export function toCardDto(card: Card): CardDto {
+export interface CardDetailDto extends CardSummaryDto {
+  listings: ListingDto[];
+  priceHistory: PricePoint[];
+}
+
+function toStockState(stock: number): StockState {
+  if (stock <= 0) return "out";
+  return stock <= LOW_STOCK_THRESHOLD ? "low" : "in";
+}
+
+function toListingDto(listing: Listing): ListingDto {
   return {
-    id: card.id,
-    game: card.game,
-    setCode: card.setCode,
-    number: card.number,
-    name: card.name,
-    condition: card.condition,
-    priceVnd: card.priceVnd,
-    inStock: card.stock > 0,
+    id: listing.id,
+    condition: listing.condition,
+    priceVnd: listing.priceVnd,
+    stock: toStockState(listing.stock),
   };
 }
 
-/** Tham số lọc danh sách thẻ (GET /api/cards?q=&game=&limit=). */
+function cheapest(listings: Listing[]): Listing | undefined {
+  return listings.reduce<Listing | undefined>(
+    (best, listing) => (!best || listing.priceVnd < best.priceVnd ? listing : best),
+    undefined,
+  );
+}
+
+/**
+ * @param conditions Tình trạng đang lọc (nếu có): giá hiển thị lấy từ phiên bản khớp bộ lọc,
+ * để khi lọc NM thì ô sản phẩm hiện giá NM chứ không phải giá rẻ nhất của tình trạng khác.
+ */
+export function toCardSummaryDto(card: Card, conditions: CardCondition[] = []): CardSummaryDto {
+  const available = card.listings.filter((listing) => listing.stock > 0);
+  const matching = available.filter(
+    (listing) => listing.condition !== null && conditions.includes(listing.condition),
+  );
+  const shown = cheapest(matching) ?? cheapest(available) ?? cheapest(card.listings);
+
+  return {
+    id: card.id,
+    game: card.game,
+    productType: card.productType,
+    name: card.name,
+    setCode: card.setCode,
+    setName: card.setName,
+    number: card.number,
+    rarity: card.rarity,
+    language: card.language,
+    finish: card.finish,
+    firstEdition: card.firstEdition,
+    imageUrl: card.imageUrl,
+    art: card.art,
+    grade: card.grade,
+    preorderReleaseDate: card.preorderReleaseDate,
+    priceVnd: shown?.priceVnd ?? 0,
+    condition: shown?.condition ?? null,
+    conditionsInStock: available.length,
+    inStock: available.length > 0,
+  };
+}
+
+export function toCardDetailDto(card: Card): CardDetailDto {
+  return {
+    ...toCardSummaryDto(card),
+    listings: card.listings.map(toListingDto),
+    priceHistory: card.priceHistory,
+  };
+}
+
+/** Tham số lọc danh sách (GET /api/cards và trang /cards dùng chung tên tham số). */
 export interface ListCardsQueryDto {
   q?: string;
-  game?: GameCode;
+  types: ProductType[];
+  games: GameCode[];
+  sets: string[];
+  conditions: CardCondition[];
+  rarities: string[];
+  languages: CardLanguage[];
+  minPriceVnd?: number;
+  maxPriceVnd?: number;
+  sort: SortOption;
   limit: number;
 }
 
-const DEFAULT_LIMIT = 20;
+const DEFAULT_LIMIT = 60;
 const MAX_LIMIT = 100;
 
 export type ParseResult<T> = { ok: true; data: T } | { ok: false; error: string };
 
-export function parseListCardsQuery(params: URLSearchParams): ParseResult<ListCardsQueryDto> {
-  const q = params.get("q")?.trim() || undefined;
+function parseMulti<T extends string>(
+  params: URLSearchParams,
+  name: string,
+  isValid: (value: string) => value is T,
+): ParseResult<T[]> {
+  const values = params.getAll(name).filter(Boolean);
+  const invalid = values.find((value) => !isValid(value));
+  if (invalid !== undefined) return { ok: false, error: `${name} không hợp lệ: ${invalid}` };
+  return { ok: true, data: [...new Set(values as T[])] };
+}
 
-  const game = params.get("game") ?? undefined;
-  if (game !== undefined && !isGameCode(game)) {
-    return { ok: false, error: `game không hợp lệ: ${game}` };
+function parsePrice(params: URLSearchParams, name: string): ParseResult<number | undefined> {
+  const raw = params.get(name)?.replace(/[.\s]/g, "");
+  if (!raw) return { ok: true, data: undefined };
+  const value = Number(raw);
+  if (!Number.isInteger(value) || value < 0) {
+    return { ok: false, error: `${name} phải là số nguyên không âm` };
   }
+  return { ok: true, data: value };
+}
+
+const isAnyString = (value: string): value is string => value.length > 0;
+
+export function parseListCardsQuery(params: URLSearchParams): ParseResult<ListCardsQueryDto> {
+  const q = params.get(CATALOG_PARAMS.q)?.trim() || undefined;
+
+  const types = parseMulti(params, CATALOG_PARAMS.type, isProductType);
+  if (!types.ok) return types;
+  const games = parseMulti(params, CATALOG_PARAMS.game, isGameCode);
+  if (!games.ok) return games;
+  const conditions = parseMulti(params, CATALOG_PARAMS.condition, isCardCondition);
+  if (!conditions.ok) return conditions;
+  const languages = parseMulti(params, CATALOG_PARAMS.language, isCardLanguage);
+  if (!languages.ok) return languages;
+  const sets = parseMulti(params, CATALOG_PARAMS.set, isAnyString);
+  if (!sets.ok) return sets;
+  const rarities = parseMulti(params, CATALOG_PARAMS.rarity, isAnyString);
+  if (!rarities.ok) return rarities;
+
+  const minPrice = parsePrice(params, CATALOG_PARAMS.minPrice);
+  if (!minPrice.ok) return minPrice;
+  const maxPrice = parsePrice(params, CATALOG_PARAMS.maxPrice);
+  if (!maxPrice.ok) return maxPrice;
+
+  const sortParam = params.get(CATALOG_PARAMS.sort) ?? "featured";
+  if (!isSortOption(sortParam)) return { ok: false, error: `sort không hợp lệ: ${sortParam}` };
 
   const limitParam = params.get("limit");
   const limit = limitParam === null ? DEFAULT_LIMIT : Number(limitParam);
@@ -56,5 +192,49 @@ export function parseListCardsQuery(params: URLSearchParams): ParseResult<ListCa
     return { ok: false, error: `limit phải là số nguyên từ 1 đến ${MAX_LIMIT}` };
   }
 
-  return { ok: true, data: { q, game, limit } };
+  return {
+    ok: true,
+    data: {
+      q,
+      types: types.data,
+      games: games.data,
+      sets: sets.data,
+      conditions: conditions.data,
+      rarities: rarities.data,
+      languages: languages.data,
+      minPriceVnd: minPrice.data,
+      maxPriceVnd: maxPrice.data,
+      sort: sortParam,
+      limit,
+    },
+  };
+}
+
+/** Chuyển `searchParams` của page (object) thành URLSearchParams để dùng chung hàm parse. */
+export function toUrlSearchParams(
+  record: Record<string, string | string[] | undefined>,
+): URLSearchParams {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(record)) {
+    for (const item of Array.isArray(value) ? value : [value]) {
+      if (item !== undefined) params.append(key, item);
+    }
+  }
+  return params;
+}
+
+/** Một lựa chọn trong bộ lọc, kèm số sản phẩm có giá trị đó. */
+export interface FacetOptionDto {
+  value: string;
+  label: string;
+  count: number;
+}
+
+export interface CatalogFacetsDto {
+  types: FacetOptionDto[];
+  games: FacetOptionDto[];
+  sets: FacetOptionDto[];
+  conditions: FacetOptionDto[];
+  rarities: FacetOptionDto[];
+  languages: FacetOptionDto[];
 }

@@ -1,0 +1,30 @@
+// Hàm định dạng dùng chung cho server và client.
+
+const vndFormatter = new Intl.NumberFormat("vi-VN");
+
+/** 3500000 -> "3.500.000đ" (cách ghi giá quen thuộc của shop Việt). */
+export function formatVnd(value: number): string {
+  return `${vndFormatter.format(value)}đ`;
+}
+
+const dateFormatter = new Intl.DateTimeFormat("vi-VN", {
+  day: "2-digit",
+  month: "2-digit",
+  year: "numeric",
+  timeZone: "Asia/Ho_Chi_Minh",
+});
+
+/** "2026-12-19" -> "19/12/2026" */
+export function formatDate(isoDate: string): string {
+  return dateFormatter.format(new Date(`${isoDate}T00:00:00+07:00`));
+}
+
+/** "2026-07" -> "T7" (nhãn trục tháng của biểu đồ giá). */
+export function formatMonthShort(month: string): string {
+  return `T${Number(month.slice(5, 7))}`;
+}
+
+/** Ghép class, bỏ giá trị rỗng. */
+export function cx(...classes: Array<string | false | null | undefined>): string {
+  return classes.filter(Boolean).join(" ");
+}

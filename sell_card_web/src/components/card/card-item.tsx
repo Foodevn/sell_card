@@ -1,29 +1,76 @@
-import { Badge } from "@/components/ui/badge";
-import { CARD_CONDITION_LABELS } from "@/constants/card-conditions";
-import { GAME_LABELS } from "@/constants/games";
-import type { CardDto } from "@/models/dto/card.dto";
+import Link from "next/link";
 
-const priceFormatter = new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND" });
+import { CardArt } from "@/components/card/card-art";
+import { Badge } from "@/components/ui/badge";
+import { ConditionMeter } from "@/components/ui/condition-meter";
+import { GameDot } from "@/components/ui/game-dot";
+import { ROUTES } from "@/constants/routes";
+import { cardSpecLine } from "@/lib/card";
+import { formatDate, formatVnd } from "@/lib/format";
+import type { CardSummaryDto } from "@/models/dto/card.dto";
 
 interface CardItemProps {
-  card: CardDto;
+  card: CardSummaryDto;
+  /** Thẻ đầu trang (ảnh tải sớm). */
+  priority?: boolean;
 }
 
-export function CardItem({ card }: CardItemProps) {
+function ConditionSlot({ card }: { card: CardSummaryDto }) {
+  if (card.grade) {
+    return (
+      <Badge tone="slab" className="self-start">
+        {card.grade.company} {card.grade.score}
+      </Badge>
+    );
+  }
+  if (card.productType === "sealed") return <span className="font-mono text-xs text-mute">Nguyên seal</span>;
+  if (!card.condition) return null;
+
+  const others = card.conditionsInStock - 1;
   return (
-    <article className="flex h-full flex-col gap-2 rounded-lg border border-black/10 p-4 dark:border-white/15">
-      <p className="text-xs text-zinc-500">{GAME_LABELS[card.game]}</p>
-      <h3 className="font-semibold">{card.name}</h3>
-      <p className="font-mono text-xs text-zinc-500">
-        {card.setCode} · {card.number} ·{" "}
-        <abbr title={CARD_CONDITION_LABELS[card.condition]}>{card.condition}</abbr>
-      </p>
-      <div className="mt-auto flex items-center justify-between gap-2">
-        <span className="text-lg font-bold">{priceFormatter.format(card.priceVnd)}</span>
-        <Badge tone={card.inStock ? "success" : "danger"}>
-          {card.inStock ? "Còn hàng" : "Hết hàng"}
-        </Badge>
+    <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+      <ConditionMeter condition={card.condition} />
+      {others > 0 && <span className="text-xs text-mute">+{others} tình trạng</span>}
+    </span>
+  );
+}
+
+// Ô sản phẩm trong lưới: chỉ tên, set, tình trạng, giá (docs/spec.md, "Lưới sản phẩm").
+export function CardItem({ card, priority }: CardItemProps) {
+  const preorder = card.preorderReleaseDate;
+
+  return (
+    <Link
+      href={ROUTES.card(card.id)}
+      className="group flex h-full flex-col gap-3 p-3 transition-colors hover:bg-cell focus-visible:-outline-offset-2 sm:p-4"
+    >
+      <div className="relative">
+        <CardArt card={card} priority={priority} className={card.inStock ? undefined : "opacity-55 grayscale-[0.6]"} />
+        {(preorder || !card.inStock) && (
+          <span className="absolute top-2 left-2">
+            {preorder ? (
+              <Badge tone="accent">Pre-order {formatDate(preorder).slice(0, 5)}</Badge>
+            ) : (
+              <Badge tone="danger">Hết hàng</Badge>
+            )}
+          </span>
+        )}
       </div>
-    </article>
+
+      <div className="flex flex-col gap-1.5">
+        <p className="flex items-center gap-1.5 font-mono text-xs text-mute">
+          <GameDot game={card.game} />
+          <span translate="no" className="truncate">
+            {cardSpecLine(card)}
+          </span>
+        </p>
+        <h3 translate="no" className="line-clamp-2 text-[0.9375rem] leading-snug font-semibold group-hover:underline group-hover:underline-offset-2">
+          {card.name}
+        </h3>
+        <ConditionSlot card={card} />
+      </div>
+
+      <p className="tabular mt-auto text-lg leading-none font-bold">{formatVnd(card.priceVnd)}</p>
+    </Link>
   );
 }
