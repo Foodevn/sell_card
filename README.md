@@ -76,7 +76,18 @@ Client Component           components ─► hooks ─► fetch /api/... (đi ti
 
 Đặt tên file: chữ thường, nối bằng gạch ngang (`card-item.tsx`, `use-debounce.ts`); file các tầng server có hậu tố theo tầng (`card.service.ts`, `card.repository.ts`).
 
-Dữ liệu thẻ hiện tại là dữ liệu mẫu trong `repositories/card.repository.ts`; khi có Supabase chỉ cần sửa file đó.
+### Dữ liệu mẫu
+
+Chưa có Supabase nên `repositories/card.repository.ts` đọc dữ liệu mẫu trong bộ nhớ, để ở `repositories/sample-data/` (khoảng 135 sản phẩm):
+
+| File | Nội dung |
+| --- | --- |
+| `builders.ts` | Hàm dựng: ghi giá NM + tồn kho theo tình trạng + % đổi giá 6 tháng, giá các tình trạng khác và lịch sử giá được suy ra |
+| `pokemon.ts`, `one-piece.ts`, `yugioh.ts`, `mtg.ts` | Thẻ lẻ (EN/JP/CN), thẻ đã chấm điểm (PSA/BGS/CGC), hàng nguyên seal, pre-order của từng game |
+| `accessories.ts` | Phụ kiện dùng chung (sleeve, toploader, binder, playmat, deck box...) |
+| `index.ts` | Gộp tất cả thành `SAMPLE_CARDS` |
+
+Thêm sản phẩm: thêm một dòng vào file của game tương ứng, web tự hiện ở danh mục, bộ lọc, trang chủ và trang chi tiết. Khi có Supabase chỉ cần sửa `card.repository.ts` (dữ liệu mẫu chuyển thành `supabase/seed.sql`).
 
 ## Getting Started
 

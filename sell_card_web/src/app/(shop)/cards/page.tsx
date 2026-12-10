@@ -5,6 +5,7 @@ import { Suspense, type ReactNode } from "react";
 import { CardList } from "@/components/card/card-list";
 import { ActiveFilterChips } from "@/components/catalog/active-filter-chips";
 import { CatalogSidebar, CatalogToolbar } from "@/components/catalog/catalog-filters";
+import { CatalogPagination } from "@/components/catalog/catalog-pagination";
 import { ROUTES } from "@/constants/routes";
 import { parseListCardsQuery, toUrlSearchParams, type CatalogFacetsDto } from "@/models/dto/card.dto";
 import { cardService } from "@/services/card.service";
@@ -42,11 +43,12 @@ async function Catalog({ searchParams }: { searchParams: PageProps<"/cards">["se
     );
   }
 
-  const cards = await cardService.listCards(query.data);
+  const { items: cards, total, page, pageCount, limit } = await cardService.listCards(query.data);
   const q = query.data.q;
+  const first = (page - 1) * limit + 1;
 
   return (
-    <CatalogShell facets={facets} title={q ? `Kết quả cho “${q}”` : "Tất cả sản phẩm"} count={cards.length}>
+    <CatalogShell facets={facets} title={q ? `Kết quả cho “${q}”` : "Tất cả sản phẩm"} count={total}>
       <ActiveFilterChips params={params} facets={facets} />
       <h2 className="sr-only">Danh sách sản phẩm</h2>
       <CardList
@@ -62,9 +64,13 @@ async function Catalog({ searchParams }: { searchParams: PageProps<"/cards">["se
           </div>
         }
       />
+      <CatalogPagination params={params} page={page} pageCount={pageCount} />
       {cards.length > 0 && (
-        <p className="px-4 py-4 font-mono text-xs text-mute sm:px-5">
-          Hiện {cards.length} sản phẩm. Giá và hình hiện là dữ liệu mẫu.
+        <p className="tabular px-4 py-4 font-mono text-xs text-mute sm:px-5">
+          {pageCount > 1
+            ? `Hiện ${first}–${first + cards.length - 1} trong ${total} sản phẩm (trang ${page}/${pageCount}).`
+            : `Hiện ${total} sản phẩm.`}{" "}
+          Giá và hình hiện là dữ liệu mẫu.
         </p>
       )}
     </CatalogShell>

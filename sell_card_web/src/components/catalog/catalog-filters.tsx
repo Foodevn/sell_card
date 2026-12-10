@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useRef, type FormEvent, type ReactNode } from "react";
+import { useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 
 import { CloseIcon, FilterIcon } from "@/components/ui/icons";
 import { GameDot } from "@/components/ui/game-dot";
@@ -24,24 +24,43 @@ const FILTER_PARAMS: CatalogParam[] = [
   CATALOG_PARAMS.maxPrice,
 ];
 
+/** Nhóm dài hơn số này thì thu gọn, có nút "Xem thêm". */
+const COLLAPSE_AFTER = 6;
+
 function CheckboxGroup({
   legend,
+  hint,
   name,
   options,
   catalog,
   renderLabel,
 }: {
   legend: string;
+  /** Ghi chú nhỏ dưới tiêu đề nhóm. */
+  hint?: string;
   name: CatalogParam;
   options: FacetOptionDto[];
   catalog: ReturnType<typeof useCatalogParams>;
   renderLabel?: (option: FacetOptionDto) => ReactNode;
 }) {
+  const [expanded, setExpanded] = useState(false);
   if (options.length === 0) return null;
+
+  // Khi thu gọn vẫn luôn hiện các ô đang tick.
+  const collapsible = options.length > COLLAPSE_AFTER + 1;
+  const shown =
+    expanded || !collapsible
+      ? options
+      : options.filter((option, index) => index < COLLAPSE_AFTER || catalog.has(name, option.value));
+  const hiddenCount = options.length - shown.length;
+
   return (
     <fieldset className="flex flex-col border-b border-rule/70 px-4 py-4">
-      <legend className="float-left mb-1.5 w-full text-sm font-semibold">{legend}</legend>
-      {options.map((option) => (
+      <legend className="float-left mb-1.5 w-full text-sm font-semibold">
+        {legend}
+        {hint && <span className="block text-xs font-normal text-mute">{hint}</span>}
+      </legend>
+      {shown.map((option) => (
         <label
           key={option.value}
           className="-mx-2 flex min-h-10 cursor-pointer items-center gap-3 px-2 text-sm hover:bg-cell"
@@ -58,6 +77,16 @@ function CheckboxGroup({
           <span className="tabular font-mono text-xs text-mute">{option.count}</span>
         </label>
       ))}
+      {collapsible && (hiddenCount > 0 || expanded) && (
+        <button
+          type="button"
+          aria-expanded={expanded}
+          onClick={() => setExpanded((value) => !value)}
+          className="-mx-2 mt-1 flex min-h-10 items-center px-2 text-left font-mono text-xs underline underline-offset-2 hover:bg-cell"
+        >
+          {expanded ? "Thu gọn" : `Xem thêm ${hiddenCount}`}
+        </button>
+      )}
     </fieldset>
   );
 }
@@ -113,6 +142,16 @@ function PriceRange({ catalog }: { catalog: ReturnType<typeof useCatalogParams> 
 function FilterFields({ facets }: { facets: CatalogFacetsDto }) {
   const catalog = useCatalogParams();
 
+  // Đang lọc game thì chỉ hiện set của các game đó (vẫn giữ set đã tick).
+  const selectedGames = catalog.params.getAll(CATALOG_PARAMS.game);
+  const sets =
+    selectedGames.length === 0
+      ? facets.sets
+      : facets.sets.filter(
+          (option) =>
+            (option.game && selectedGames.includes(option.game)) || catalog.has(CATALOG_PARAMS.set, option.value),
+        );
+
   return (
     <div className={cx("transition-opacity", catalog.isPending && "opacity-70")}>
       <CheckboxGroup legend="Loại sản phẩm" name={CATALOG_PARAMS.type} options={facets.types} catalog={catalog} />
@@ -129,7 +168,19 @@ function FilterFields({ facets }: { facets: CatalogFacetsDto }) {
         )}
       />
       <CheckboxGroup legend="Tình trạng" name={CATALOG_PARAMS.condition} options={facets.conditions} catalog={catalog} />
-      <CheckboxGroup legend="Set" name={CATALOG_PARAMS.set} options={facets.sets} catalog={catalog} />
+      <CheckboxGroup
+        legend="Set"
+        hint={selectedGames.length > 0 ? "Theo game đang lọc" : undefined}
+        name={CATALOG_PARAMS.set}
+        options={sets}
+        catalog={catalog}
+        renderLabel={(option) => (
+          <>
+            <GameDot game={option.game ?? null} />
+            <span className="truncate">{option.label}</span>
+          </>
+        )}
+      />
       <CheckboxGroup legend="Độ hiếm" name={CATALOG_PARAMS.rarity} options={facets.rarities} catalog={catalog} />
       <CheckboxGroup legend="Ngôn ngữ" name={CATALOG_PARAMS.language} options={facets.languages} catalog={catalog} />
       <PriceRange catalog={catalog} />

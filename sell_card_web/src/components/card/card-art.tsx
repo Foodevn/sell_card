@@ -135,31 +135,60 @@ function SealedBox({ card }: { card: CardArtSource }) {
   );
 }
 
+/** Hình tạm của phụ kiện, chọn theo mã nhóm (setCode): binder, playmat, deck box, hộp đựng, còn lại là xấp sleeve. */
+function AccessoryShape({ code }: { code: string }) {
+  if (code === "BND") {
+    return (
+      <div className="grid flex-1 grid-cols-3 gap-[5%]">
+        {Array.from({ length: 9 }, (_, index) => (
+          <span key={index} className="rounded-[6%] border border-white/50 bg-white/10" />
+        ))}
+      </div>
+    );
+  }
+  if (code === "PMT") {
+    return (
+      <div className="grid flex-1 place-items-center">
+        <span className="grid aspect-[12/7] w-full grid-cols-5 gap-[4%] rounded-[4%] border-[0.8cqw] border-white/70 bg-white/10 p-[5%]">
+          {Array.from({ length: 5 }, (_, index) => (
+            <span key={index} className="rounded-[8%] border border-white/50" />
+          ))}
+        </span>
+      </div>
+    );
+  }
+  if (code === "DBX" || code === "BOX") {
+    const tall = code === "DBX";
+    return (
+      <div className="grid flex-1 place-items-center">
+        <span className={cx("flex flex-col overflow-hidden rounded-[4%] border-[0.8cqw] border-white/70", tall ? "h-[88%] w-[62%]" : "h-[48%] w-full")}>
+          <span className="h-[22%] border-b-[0.8cqw] border-white/70 bg-white/25" />
+          <span className="flex-1 bg-white/10" />
+        </span>
+      </div>
+    );
+  }
+  return (
+    <div className="relative flex-1">
+      {[0, 1, 2].map((offset) => (
+        <span
+          key={offset}
+          className="absolute aspect-[5/7] w-[64%] rounded-[5%] border-[0.8cqw] border-white/70 bg-white/15"
+          style={{ left: `${10 + offset * 8}%`, top: `${4 + offset * 7}%` }}
+        />
+      ))}
+    </div>
+  );
+}
+
 function AccessoryTile({ card }: { card: CardArtSource }) {
   const { from, to } = card.art;
-  const isBinder = card.setCode === "BND";
   return (
     <div
       className="absolute inset-[6%] flex flex-col justify-between rounded-[3%] p-[9%]"
       style={{ background: `linear-gradient(160deg, ${from}, ${to})` }}
     >
-      {isBinder ? (
-        <div className="grid flex-1 grid-cols-3 gap-[5%]">
-          {Array.from({ length: 9 }, (_, index) => (
-            <span key={index} className="rounded-[6%] border border-white/50 bg-white/10" />
-          ))}
-        </div>
-      ) : (
-        <div className="relative flex-1">
-          {[0, 1, 2].map((offset) => (
-            <span
-              key={offset}
-              className="absolute aspect-[5/7] w-[64%] rounded-[5%] border-[0.8cqw] border-white/70 bg-white/15"
-              style={{ left: `${10 + offset * 8}%`, top: `${4 + offset * 7}%` }}
-            />
-          ))}
-        </div>
-      )}
+      <AccessoryShape code={card.setCode} />
       <span className="mt-[8%] font-mono text-[5cqw] text-white mix-blend-difference">{card.setName}</span>
     </div>
   );

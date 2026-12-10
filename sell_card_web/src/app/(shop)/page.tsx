@@ -5,13 +5,19 @@ import { CardArt } from "@/components/card/card-art";
 import { CardList } from "@/components/card/card-list";
 import { HomeHero } from "@/components/home/home-hero";
 import { PreorderCountdown } from "@/components/home/preorder-countdown";
+import { PriceMovers } from "@/components/home/price-movers";
 import { GameDot } from "@/components/ui/game-dot";
 import { BoxIcon, CameraIcon, ReturnIcon, ShieldIcon } from "@/components/ui/icons";
 import { CATALOG_PARAMS } from "@/constants/catalog";
 import { GAME_CODES, GAME_SHORT_LABELS } from "@/constants/games";
+import { GRADING_COMPANIES } from "@/constants/products";
 import { ROUTES } from "@/constants/routes";
 import { formatDate, formatVnd } from "@/lib/format";
+import { listCardsQuery } from "@/models/dto/card.dto";
 import { cardService } from "@/services/card.service";
+
+/** Ngưỡng "thẻ giá mềm cho người chơi" ở ô bento. */
+const BUDGET_MAX_VND = 100_000;
 
 // Trang chủ. Dữ liệu lấy qua service trong các Server Component con, mỗi phần bọc <Suspense>
 // để khi repository đọc database thật thì phần đó được stream lúc request (cacheComponents).
@@ -43,6 +49,10 @@ export default function HomePage() {
           <NewArrivals />
         </Suspense>
       </section>
+
+      <Suspense fallback={<div className="h-[28rem] border-b border-rule" />}>
+        <PriceWatch />
+      </Suspense>
 
       <TrustBand />
     </>
@@ -94,7 +104,12 @@ async function GameStrip() {
 
 /** Lưới bento: pre-order (ô tối), thẻ grade mới về, thẻ giá mềm cho người chơi. */
 async function DropBento() {
-  const [preorder, facets] = await Promise.all([cardService.getNextPreorder(), cardService.getFacets()]);
+  const [preorder, facets, newestGraded, budget] = await Promise.all([
+    cardService.getNextPreorder(),
+    cardService.getFacets(),
+    cardService.listNewArrivals(3, ["graded"]),
+    cardService.listCards(listCardsQuery({ types: ["single"], maxPriceVnd: BUDGET_MAX_VND, limit: 1 })),
+  ]);
   const gradedCount = facets.types.find((option) => option.value === "graded")?.count ?? 0;
 
   return (
@@ -128,19 +143,30 @@ async function DropBento() {
         className="flex min-h-48 flex-col justify-between gap-6 border-rule p-5 hover:bg-cell max-md:border-b sm:p-6 md:border-r"
       >
         <p className="font-mono text-xs text-mute">Thẻ đã chấm điểm · {gradedCount} lá</p>
+        {newestGraded.length > 0 && (
+          <div aria-hidden="true" className="flex gap-2">
+            {newestGraded.map((card) => (
+              <span key={card.id} className="w-14">
+                <CardArt card={card} sizes="56px" />
+              </span>
+            ))}
+          </div>
+        )}
         <div>
-          <h2 className="text-xl leading-tight font-bold">Thẻ PSA mới về tuần này</h2>
-          <p className="mt-2 text-sm text-mute">Có số chứng nhận để tra cứu và ảnh chụp hai mặt slab.</p>
+          <h2 className="text-xl leading-tight font-bold">Thẻ grade mới về</h2>
+          <p className="mt-2 text-sm text-mute">
+            {GRADING_COMPANIES.join(", ")}: có số chứng nhận để tra cứu và ảnh chụp hai mặt slab.
+          </p>
         </div>
       </Link>
 
       <Link
-        href={`${ROUTES.cards}?${CATALOG_PARAMS.type}=single&${CATALOG_PARAMS.maxPrice}=100000&${CATALOG_PARAMS.sort}=price-asc`}
+        href={`${ROUTES.cards}?${CATALOG_PARAMS.type}=single&${CATALOG_PARAMS.maxPrice}=${BUDGET_MAX_VND}&${CATALOG_PARAMS.sort}=price-asc`}
         className="flex min-h-48 flex-col justify-between gap-6 p-5 hover:bg-cell sm:p-6"
       >
-        <p className="font-mono text-xs text-mute">Cho người chơi</p>
+        <p className="font-mono text-xs text-mute">Cho người chơi · {budget.total} lá</p>
         <div>
-          <h2 className="text-xl leading-tight font-bold">Thẻ lẻ dưới 100.000đ</h2>
+          <h2 className="text-xl leading-tight font-bold">Thẻ lẻ dưới {formatVnd(BUDGET_MAX_VND)}</h2>
           <p className="mt-2 text-sm text-mute">Ráp deck nhanh, không cần mua cả hộp.</p>
         </div>
       </Link>
@@ -151,6 +177,11 @@ async function DropBento() {
 async function NewArrivals() {
   const cards = await cardService.listNewArrivals(8);
   return <CardList cards={cards} variant="showcase" />;
+}
+
+async function PriceWatch() {
+  const { rising, falling } = await cardService.listPriceMovers(5);
+  return <PriceMovers rising={rising} falling={falling} />;
 }
 
 const TRUST_ITEMS = [

@@ -15,10 +15,12 @@ interface Chip {
   href: string;
 }
 
+/** Link bỏ một giá trị lọc; kết quả đổi nên quay về trang 1. */
 function hrefWithout(params: URLSearchParams, name: string, value: string): string {
   const next = new URLSearchParams();
   for (const [key, item] of params) {
-    if (!(key === name && item === value)) next.append(key, item);
+    if (key === CATALOG_PARAMS.page || (key === name && item === value)) continue;
+    next.append(key, item);
   }
   const query = next.toString();
   return query ? `${ROUTES.cards}?${query}` : ROUTES.cards;

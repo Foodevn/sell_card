@@ -15,8 +15,8 @@ export const cardController = {
       return NextResponse.json({ error: query.error }, { status: 400 });
     }
 
-    const cards = await cardService.listCards(query.data);
-    return NextResponse.json({ data: cards });
+    const { items, ...meta } = await cardService.listCards(query.data);
+    return NextResponse.json({ data: items, meta });
   },
 
   async detail(id: string) {

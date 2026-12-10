@@ -90,3 +90,15 @@ export const ReturnIcon = (props: IconProps) => (
     <path d="M4 12c1.5-3.5 4.5-5 8-5 4.5 0 8 3.5 8 8" />
   </Icon>
 );
+
+export const ChevronLeftIcon = (props: IconProps) => (
+  <Icon {...props}>
+    <path d="M14.5 6l-6 6 6 6" />
+  </Icon>
+);
+
+export const ChevronRightIcon = (props: IconProps) => (
+  <Icon {...props}>
+    <path d="M9.5 6l6 6-6 6" />
+  </Icon>
+);

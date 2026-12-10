@@ -8,16 +8,19 @@ import {
   PRODUCT_TYPE_LABELS,
   PRODUCT_TYPES,
   isHighRarity,
+  type ProductType,
 } from "@/constants/products";
 import type { Card } from "@/models/card.model";
 import {
   toCardDetailDto,
   toCardSummaryDto,
   type CardDetailDto,
+  type CardPageDto,
   type CardSummaryDto,
   type CatalogFacetsDto,
   type FacetOptionDto,
   type ListCardsQueryDto,
+  type PriceMoverDto,
 } from "@/models/dto/card.dto";
 import { cardRepository } from "@/repositories/card.repository";
 
@@ -58,23 +61,86 @@ function countBy<T extends string>(
     .filter((option) => option.count > 0);
 }
 
+/** % đổi giá từ tháng đầu tới tháng cuối của lịch sử giá; null nếu chưa đủ dữ liệu. */
+function priceMover(card: Card): PriceMoverDto | null {
+  const first = card.priceHistory[0];
+  const last = card.priceHistory[card.priceHistory.length - 1];
+  if (!first || !last || first === last || first.priceVnd <= 0) return null;
+  return {
+    card: toCardSummaryDto(card),
+    fromPriceVnd: first.priceVnd,
+    fromMonth: first.month,
+    changePercent: Math.round(((last.priceVnd - first.priceVnd) / first.priceVnd) * 100),
+  };
+}
+
 export const cardService = {
-  async listCards(query: ListCardsQueryDto): Promise<CardSummaryDto[]> {
+  async listCards(query: ListCardsQueryDto): Promise<CardPageDto> {
     const cards = await cardRepository.findMany(query);
     const ordered = query.sort === "newest" ? byNewest(cards) : cards;
 
     // Quy tắc hiển thị: hàng còn bán (kể cả pre-order) luôn đứng trước hàng đã hết.
-    return ordered
+    const sorted = ordered
       .map((card) => toCardSummaryDto(card, query.conditions))
-      .sort((a, b) => Number(b.inStock) - Number(a.inStock) || SORTERS[query.sort](a, b))
-      .slice(0, query.limit);
+      .sort((a, b) => Number(b.inStock) - Number(a.inStock) || SORTERS[query.sort](a, b));
+
+    // Trang vượt quá số trang (vd. bỏ bớt bộ lọc trên link cũ) thì hiện trang cuối.
+    const pageCount = Math.max(1, Math.ceil(sorted.length / query.limit));
+    const page = Math.min(query.page, pageCount);
+    const start = (page - 1) * query.limit;
+
+    return {
+      items: sorted.slice(start, start + query.limit),
+      total: sorted.length,
+      page,
+      pageCount,
+      limit: query.limit,
+    };
   },
 
-  async listNewArrivals(limit: number): Promise<CardSummaryDto[]> {
-    const cards = await cardRepository.findMany({ types: ["single", "graded"] });
+  async listNewArrivals(
+    limit: number,
+    types: ProductType[] = ["single", "graded"],
+  ): Promise<CardSummaryDto[]> {
+    const cards = await cardRepository.findMany({ types });
     return byNewest(cards)
       .map((card) => toCardSummaryDto(card))
       .filter((card) => card.inStock)
+      .slice(0, limit);
+  },
+
+  /**
+   * Hàng còn bán có giá tăng / giảm nhiều nhất trong 6 tháng (theo lịch sử giá).
+   * Mỗi lá chỉ lấy một bản in (bản biến động mạnh nhất), để danh sách không lặp một tên nhiều lần.
+   */
+  async listPriceMovers(limit: number): Promise<{ rising: PriceMoverDto[]; falling: PriceMoverDto[] }> {
+    const cards = await cardRepository.findMany({ types: ["single", "graded", "sealed"] });
+    const movers = cards
+      .map((card) => ({ printGroup: card.printGroup, mover: priceMover(card) }))
+      .filter((item): item is { printGroup: string; mover: PriceMoverDto } => item.mover?.card.inStock === true);
+
+    const top = (direction: 1 | -1) => {
+      const seen = new Set<string>();
+      return movers
+        .filter(({ mover }) => mover.changePercent * direction > 0)
+        .sort((a, b) => (b.mover.changePercent - a.mover.changePercent) * direction)
+        .filter(({ printGroup }) => !seen.has(printGroup) && seen.add(printGroup))
+        .slice(0, limit)
+        .map(({ mover }) => mover);
+    };
+
+    return { rising: top(1), falling: top(-1) };
+  },
+
+  /** Thẻ khác trong cùng set (không tính các bản in của chính lá đang xem), hàng còn bán lên trước. */
+  async listSameSet(card: CardSummaryDto, limit: number): Promise<CardSummaryDto[]> {
+    if (card.productType === "accessory") return [];
+    const source = await cardRepository.findById(card.id);
+    const cards = await cardRepository.findMany({ sets: [card.setCode], types: ["single", "graded"] });
+    return cards
+      .filter((item) => item.id !== card.id && item.printGroup !== source?.printGroup)
+      .map((item) => toCardSummaryDto(item))
+      .sort((a, b) => Number(b.inStock) - Number(a.inStock) || b.priceVnd - a.priceVnd)
       .slice(0, limit);
   },
 
@@ -113,7 +179,10 @@ export const cardService = {
   async getFacets(): Promise<CatalogFacetsDto> {
     const cards = await cardRepository.findAll();
 
-    const sets = [...new Map(cards.filter((c) => c.number).map((c) => [c.setCode, c.setName]))];
+    // Set chỉ tính theo thẻ có số thứ tự (không tính hàng seal, phụ kiện); xếp theo thứ tự game.
+    const sets = [
+      ...new Map(cards.filter((c) => c.number && c.game).map((c) => [c.setCode, { name: c.setName, game: c.game! }])),
+    ].sort(([, a], [, b]) => GAME_CODES.indexOf(a.game) - GAME_CODES.indexOf(b.game));
     const rarities = [
       ...new Set(cards.filter((c) => c.productType !== "accessory").map((c) => c.rarity)),
     ];
@@ -125,8 +194,11 @@ export const cardService = {
         cards,
         sets.map(([code]) => code),
         (c) => c.setCode,
-        (code) => `${code} · ${sets.find(([setCode]) => setCode === code)?.[1] ?? ""}`,
-      ),
+        (code) => `${code} · ${sets.find(([setCode]) => setCode === code)?.[1].name ?? ""}`,
+      ).map((option) => ({
+        ...option,
+        game: sets.find(([code]) => code === option.value)?.[1].game ?? null,
+      })),
       conditions: countBy(
         cards,
         CARD_CONDITIONS,

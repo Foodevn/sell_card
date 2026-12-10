@@ -131,11 +131,53 @@ export interface ListCardsQueryDto {
   minPriceVnd?: number;
   maxPriceVnd?: number;
   sort: SortOption;
+  /** Trang thứ mấy, đếm từ 1. */
+  page: number;
+  /** Số sản phẩm mỗi trang. */
   limit: number;
 }
 
-const DEFAULT_LIMIT = 60;
+/** 60 chia hết cho 2, 3, 4, 5: hàng cuối của lưới danh mục luôn đủ ô ở mọi bề rộng màn hình. */
+export const DEFAULT_LIMIT = 60;
 const MAX_LIMIT = 100;
+
+/** Query mặc định (không lọc, sắp xếp nổi bật, trang 1), ghi đè bằng `overrides`. */
+export function listCardsQuery(overrides: Partial<ListCardsQueryDto> = {}): ListCardsQueryDto {
+  return {
+    types: [],
+    games: [],
+    sets: [],
+    conditions: [],
+    rarities: [],
+    languages: [],
+    sort: "featured",
+    page: 1,
+    limit: DEFAULT_LIMIT,
+    ...overrides,
+  };
+}
+
+/** Một trang kết quả của danh mục. */
+export interface CardPageDto {
+  items: CardSummaryDto[];
+  /** Tổng số sản phẩm khớp bộ lọc (mọi trang). */
+  total: number;
+  /** Trang đang hiện (đã kẹp vào khoảng 1..pageCount). */
+  page: number;
+  pageCount: number;
+  limit: number;
+}
+
+/** Sản phẩm kèm % đổi giá 6 tháng (mục "biến động giá" ở trang chủ). */
+export interface PriceMoverDto {
+  card: CardSummaryDto;
+  /** Giá tháng đầu của lịch sử giá. */
+  fromPriceVnd: number;
+  /** Tháng đầu của lịch sử giá, dạng YYYY-MM. */
+  fromMonth: string;
+  /** Làm tròn tới số nguyên: 28 = tăng 28%, -12 = giảm 12%. */
+  changePercent: number;
+}
 
 export type ParseResult<T> = { ok: true; data: T } | { ok: false; error: string };
 
@@ -192,9 +234,15 @@ export function parseListCardsQuery(params: URLSearchParams): ParseResult<ListCa
     return { ok: false, error: `limit phải là số nguyên từ 1 đến ${MAX_LIMIT}` };
   }
 
+  const pageParam = params.get(CATALOG_PARAMS.page);
+  const page = pageParam === null ? 1 : Number(pageParam);
+  if (!Number.isInteger(page) || page < 1) {
+    return { ok: false, error: `${CATALOG_PARAMS.page} phải là số nguyên từ 1` };
+  }
+
   return {
     ok: true,
-    data: {
+    data: listCardsQuery({
       q,
       types: types.data,
       games: games.data,
@@ -205,8 +253,9 @@ export function parseListCardsQuery(params: URLSearchParams): ParseResult<ListCa
       minPriceVnd: minPrice.data,
       maxPriceVnd: maxPrice.data,
       sort: sortParam,
+      page,
       limit,
-    },
+    }),
   };
 }
 
@@ -228,6 +277,8 @@ export interface FacetOptionDto {
   value: string;
   label: string;
   count: number;
+  /** Chỉ có ở bộ lọc set: set thuộc game nào (để chỉ hiện set của game đang lọc). */
+  game?: GameCode | null;
 }
 
 export interface CatalogFacetsDto {

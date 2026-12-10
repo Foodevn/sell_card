@@ -35,7 +35,10 @@ export type GradingCompany = (typeof GRADING_COMPANIES)[number];
 /** Độ hiếm được coi là "cao": nhãn độ hiếm tô đậm. */
 export const HIGH_RARITIES = [
   "Special Illustration Rare",
+  "Hyper Rare",
   "Secret Rare",
+  "Quarter Century Secret Rare",
+  "Platinum Secret Rare",
   "Ultra Rare",
   "Alternate Art",
   "Mythic Rare",

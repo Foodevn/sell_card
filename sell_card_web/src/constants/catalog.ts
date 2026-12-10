@@ -26,6 +26,7 @@ export const CATALOG_PARAMS = {
   minPrice: "min",
   maxPrice: "max",
   sort: "sort",
+  page: "page",
 } as const;
 
 export type CatalogParam = (typeof CATALOG_PARAMS)[keyof typeof CATALOG_PARAMS];

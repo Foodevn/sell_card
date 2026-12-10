@@ -1,11 +1,12 @@
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useOptimistic, useTransition } from "react";
 
-import type { CatalogParam } from "@/constants/catalog";
+import { CATALOG_PARAMS, type CatalogParam } from "@/constants/catalog";
 
 /**
  * Đọc / đổi bộ lọc của trang danh mục trên URL (?game=pokemon&cond=NM...).
  * Đổi URL bằng router.replace trong transition: ô tick đổi ngay (optimistic), lưới cập nhật khi server trả về.
+ * Mọi thay đổi bộ lọc / sắp xếp đều đưa về trang 1.
  * Component dùng hook này phải nằm trong <Suspense> (vì useSearchParams).
  */
 export function useCatalogParams() {
@@ -20,6 +21,7 @@ export function useCatalogParams() {
   function commit(mutate: (next: URLSearchParams) => void) {
     const next = new URLSearchParams(query);
     mutate(next);
+    next.delete(CATALOG_PARAMS.page);
     const nextQuery = next.toString();
     startTransition(() => {
       setOptimisticQuery(nextQuery);

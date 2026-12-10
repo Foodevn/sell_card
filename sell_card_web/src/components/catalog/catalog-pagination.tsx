@@ -1,0 +1,92 @@
+import Link from "next/link";
+
+import { ChevronLeftIcon, ChevronRightIcon } from "@/components/ui/icons";
+import { CATALOG_PARAMS } from "@/constants/catalog";
+import { ROUTES } from "@/constants/routes";
+import { cx } from "@/lib/format";
+
+// Phân trang danh mục: link thường (chạy cả khi chưa tải JavaScript, chia sẻ được), giữ nguyên bộ lọc.
+
+function pageHref(params: URLSearchParams, page: number): string {
+  const next = new URLSearchParams(params);
+  if (page <= 1) next.delete(CATALOG_PARAMS.page);
+  else next.set(CATALOG_PARAMS.page, String(page));
+  const query = next.toString();
+  return query ? `${ROUTES.cards}?${query}` : ROUTES.cards;
+}
+
+/** Số trang cần hiện: trang đầu, trang cuối và hai bên trang hiện tại; null là dấu "…". */
+function pageItems(page: number, pageCount: number): Array<number | null> {
+  const pages = [...new Set([1, page - 1, page, page + 1, pageCount])]
+    .filter((item) => item >= 1 && item <= pageCount)
+    .sort((a, b) => a - b);
+
+  return pages.flatMap((item, index) => (index > 0 && item - pages[index - 1] > 1 ? [null, item] : [item]));
+}
+
+const cell = "grid min-h-11 min-w-11 place-items-center px-3 font-mono text-sm";
+
+export function CatalogPagination({
+  params,
+  page,
+  pageCount,
+}: {
+  params: URLSearchParams;
+  page: number;
+  pageCount: number;
+}) {
+  if (pageCount <= 1) return null;
+
+  const prev = page > 1 ? pageHref(params, page - 1) : null;
+  const next = page < pageCount ? pageHref(params, page + 1) : null;
+
+  return (
+    <nav aria-label="Phân trang" className="flex items-stretch border-b border-rule">
+      {prev ? (
+        <Link href={prev} rel="prev" className={cx(cell, "grid-flow-col gap-1 border-r border-rule hover:bg-cell")}>
+          <ChevronLeftIcon />
+          <span className="max-sm:sr-only">Trang trước</span>
+        </Link>
+      ) : (
+        <span aria-hidden="true" className={cx(cell, "border-r border-rule text-rule")}>
+          <ChevronLeftIcon />
+        </span>
+      )}
+
+      <ol className="flex flex-1 items-stretch">
+        {pageItems(page, pageCount).map((item, index) =>
+          item === null ? (
+            <li key={`gap-${index}`} aria-hidden="true" className={cx(cell, "border-r border-rule text-mute")}>
+              …
+            </li>
+          ) : (
+            <li key={item} className="border-r border-rule">
+              {item === page ? (
+                <span aria-current="page" className={cx(cell, "bg-ink font-semibold text-white")}>
+                  <span className="sr-only">Trang </span>
+                  {item}
+                </span>
+              ) : (
+                <Link href={pageHref(params, item)} className={cx(cell, "tabular hover:bg-cell")}>
+                  <span className="sr-only">Trang </span>
+                  {item}
+                </Link>
+              )}
+            </li>
+          ),
+        )}
+      </ol>
+
+      {next ? (
+        <Link href={next} rel="next" className={cx(cell, "grid-flow-col gap-1 border-l border-rule hover:bg-cell")}>
+          <span className="max-sm:sr-only">Trang sau</span>
+          <ChevronRightIcon />
+        </Link>
+      ) : (
+        <span aria-hidden="true" className={cx(cell, "border-l border-rule text-rule")}>
+          <ChevronRightIcon />
+        </span>
+      )}
+    </nav>
+  );
+}

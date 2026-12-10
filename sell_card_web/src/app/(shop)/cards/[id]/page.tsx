@@ -18,8 +18,11 @@ import { formatVnd } from "@/lib/format";
 import { cardService } from "@/services/card.service";
 
 // Trang chi tiết: Tech Grid mức vừa. Ảnh lớn trong khung ngắm + holo khi rê chuột,
-// bảng thông số kiểu phiếu kỹ thuật, biểu đồ lịch sử giá, các phiên bản khác của cùng lá.
+// bảng thông số kiểu phiếu kỹ thuật, biểu đồ lịch sử giá, các phiên bản khác của cùng lá, thẻ cùng set.
 // params là dữ liệu lúc request (chưa có generateStaticParams): đọc bên trong <Suspense>.
+
+/** Số thẻ cùng set hiện dưới trang (một hàng trên máy tính). */
+const SAME_SET_LIMIT = 4;
 
 export async function generateMetadata({ params }: PageProps<"/cards/[id]">) {
   const { id } = await params;
@@ -45,7 +48,11 @@ async function CardDetail({ id }: { id: string }) {
   const card = await cardService.getCard(id);
   if (!card) notFound();
 
-  const versions = await cardService.listOtherVersions(card);
+  const [versions, sameSet] = await Promise.all([
+    cardService.listOtherVersions(card),
+    cardService.listSameSet(card, SAME_SET_LIMIT),
+  ]);
+  const setHref = `${ROUTES.cards}?${CATALOG_PARAMS.set}=${encodeURIComponent(card.setCode)}`;
   const gameLabel = card.game ? GAME_LABELS[card.game] : "Phụ kiện";
   const gameHref = card.game
     ? `${ROUTES.cards}?${CATALOG_PARAMS.game}=${card.game}`
@@ -71,7 +78,7 @@ async function CardDetail({ id }: { id: string }) {
             <>
               <li aria-hidden="true">/</li>
               <li>
-                <Link href={`${ROUTES.cards}?${CATALOG_PARAMS.set}=${encodeURIComponent(card.setCode)}`} className="hover:underline">
+                <Link href={setHref} className="hover:underline">
                   {card.setCode}
                 </Link>
               </li>
@@ -147,6 +154,20 @@ async function CardDetail({ id }: { id: string }) {
             Phiên bản khác của {card.name}
           </h2>
           <CardList cards={versions} variant="showcase" />
+        </section>
+      )}
+
+      {sameSet.length > 0 && (
+        <section aria-labelledby="same-set-title">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-rule px-4 py-3 sm:px-6">
+            <h2 id="same-set-title" className="font-semibold">
+              {card.productType === "sealed" ? "Thẻ lẻ trong set" : "Cùng set"} {card.setName}
+            </h2>
+            <Link href={setHref} className="font-mono text-sm underline underline-offset-4">
+              Xem cả set {card.setCode}
+            </Link>
+          </div>
+          <CardList cards={sameSet} variant="showcase" />
         </section>
       )}
     </>
