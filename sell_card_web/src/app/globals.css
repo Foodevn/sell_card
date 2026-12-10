@@ -75,11 +75,12 @@
 }
 
 @layer components {
-  /* Khung trang: cột giữa có 2 đường kẻ dọc, mỗi section là một hàng ô. */
+  /* Khung trang: cột giữa có 2 đường kẻ dọc, mỗi section là một hàng ô.
+     Rộng tối đa 1536px (bằng breakpoint 2xl): màn đến 1536px thì tràn hết bề ngang, màn rộng hơn mới chừa lề. */
   .frame {
     margin-inline: auto;
     width: 100%;
-    max-width: 80rem;
+    max-width: 96rem;
     border-inline: 1px solid var(--color-rule);
   }
 
