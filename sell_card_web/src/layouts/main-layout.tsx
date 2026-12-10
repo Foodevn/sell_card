@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Suspense, type ReactNode } from "react";
 
+import { AccountLink } from "@/components/layout/account-link";
 import { CartButton } from "@/components/layout/cart-button";
 import { HeaderSearch } from "@/components/layout/header-search";
 import { MainNav, MainNavFallback } from "@/components/layout/main-nav";
@@ -114,6 +115,9 @@ export function MainLayout({ children }: { children: ReactNode }) {
             <HeaderSearch />
           </div>
           <div className="ml-auto border-l border-rule md:ml-0">
+            <AccountLink />
+          </div>
+          <div className="border-l border-rule">
             <CartButton />
           </div>
         </div>

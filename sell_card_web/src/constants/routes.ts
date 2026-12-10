@@ -5,6 +5,9 @@ export const ROUTES = {
   card: (id: string) => `/cards/${encodeURIComponent(id)}`,
   cart: "/cart",
   checkout: "/checkout",
+  login: "/login",
+  signup: "/signup",
+  forgotPassword: "/forgot-password",
 } as const;
 
 export const API_ROUTES = {

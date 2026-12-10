@@ -1,0 +1,132 @@
+"use client";
+
+import { useState, useTransition, type FormEvent } from "react";
+
+import { AuthNotice } from "@/components/auth/auth-notice";
+import { AuthDivider, OAuthButtons } from "@/components/auth/oauth-buttons";
+import { PasswordInput } from "@/components/auth/password-input";
+import { FormField, inputClass } from "@/components/ui/form-field";
+import { useAuth } from "@/hooks/use-auth";
+import { useFormValidation, type FieldErrors } from "@/hooks/use-form-validation";
+import { EMAIL_ERROR, isValidEmail, isValidPhone, normalizePhone, PASSWORD_MIN_LENGTH, PHONE_ERROR } from "@/lib/validation";
+
+// Đăng ký: ít ô nhất có thể (họ tên, email, mật khẩu); số điện thoại không bắt buộc, dùng để shipper liên hệ.
+// Kiểm tra khi bấm gửi, lỗi hiện dưới ô và giữ nguyên giá trị đã nhập.
+
+type Field = "fullName" | "email" | "phone" | "password" | "terms";
+
+const text = (data: FormData, name: string) => String(data.get(name) ?? "").trim();
+
+function validate(data: FormData): FieldErrors<Field> {
+  const found: FieldErrors<Field> = {};
+  if (!text(data, "fullName")) found.fullName = "Nhập họ tên.";
+  const email = text(data, "email");
+  if (!email) found.email = "Nhập email.";
+  else if (!isValidEmail(email)) found.email = EMAIL_ERROR;
+  const phone = text(data, "phone");
+  if (phone && !isValidPhone(phone)) found.phone = PHONE_ERROR;
+  const password = String(data.get("password") ?? "");
+  if (!password) found.password = "Tạo mật khẩu.";
+  else if (password.length < PASSWORD_MIN_LENGTH) found.password = `Mật khẩu cần ít nhất ${PASSWORD_MIN_LENGTH} ký tự.`;
+  if (!data.get("terms")) found.terms = "Cần đồng ý điều khoản để tạo tài khoản.";
+  return found;
+}
+
+export function SignupForm() {
+  const { signUp } = useAuth();
+  const [notice, setNotice] = useState<string | null>(null);
+  const [pending, startTransition] = useTransition();
+  const { errors, check, recheck } = useFormValidation(validate);
+
+  function onSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    setNotice(null);
+    if (!check(form)) return;
+    const data = new FormData(form);
+    const phone = text(data, "phone");
+    startTransition(async () => {
+      const result = await signUp({
+        fullName: text(data, "fullName"),
+        email: text(data, "email"),
+        phone: phone ? normalizePhone(phone) : undefined,
+        password: String(data.get("password")),
+        marketing: data.get("marketing") !== null,
+      });
+      setNotice(result.ok ? null : result.error);
+    });
+  }
+
+  return (
+    <div className="flex flex-col gap-6">
+      <form noValidate onSubmit={onSubmit} onChange={(event) => recheck(event.currentTarget)} className="flex flex-col gap-4">
+        <FormField id="signup-name" label="Họ tên" error={errors.fullName}>
+          {(props) => <input {...props} name="fullName" autoComplete="name" className={inputClass(errors.fullName)} />}
+        </FormField>
+        <FormField id="signup-email" label="Email" error={errors.email}>
+          {(props) => (
+            <input
+              {...props}
+              name="email"
+              type="email"
+              inputMode="email"
+              autoComplete="email"
+              spellCheck={false}
+              className={inputClass(errors.email)}
+            />
+          )}
+        </FormField>
+        <FormField
+          id="signup-phone"
+          label="Số điện thoại (không bắt buộc)"
+          hint="Để shipper liên hệ khi giao hàng; đăng nhập bằng mã OTP được."
+          error={errors.phone}
+        >
+          {(props) => (
+            <input {...props} name="phone" type="tel" inputMode="tel" autoComplete="tel" className={inputClass(errors.phone)} />
+          )}
+        </FormField>
+        <FormField
+          id="signup-password"
+          label="Mật khẩu"
+          hint={`Ít nhất ${PASSWORD_MIN_LENGTH} ký tự.`}
+          error={errors.password}
+        >
+          {(props) => (
+            <PasswordInput {...props} name="password" autoComplete="new-password" className={inputClass(errors.password)} />
+          )}
+        </FormField>
+
+        <div className="flex flex-col gap-1">
+          <label className="flex min-h-11 cursor-pointer items-start gap-3 text-sm">
+            <input
+              name="terms"
+              type="checkbox"
+              aria-invalid={Boolean(errors.terms)}
+              aria-describedby={errors.terms ? "signup-terms-error" : undefined}
+              className="mt-0.5 size-[18px] flex-none accent-ink"
+            />
+            <span>Tôi đồng ý với điều khoản sử dụng và chính sách bảo mật của shop.</span>
+          </label>
+          {errors.terms && (
+            <p id="signup-terms-error" className="pl-[30px] text-sm font-medium text-sold">
+              {errors.terms}
+            </p>
+          )}
+          <label className="flex min-h-11 cursor-pointer items-start gap-3 text-sm">
+            <input name="marketing" type="checkbox" className="mt-0.5 size-[18px] flex-none accent-ink" />
+            <span>Nhận email khi mở bán set mới và hàng pre-order.</span>
+          </label>
+        </div>
+
+        <button type="submit" disabled={pending} className="btn-primary w-full">
+          {pending ? "Đang tạo tài khoản…" : "Tạo tài khoản"}
+        </button>
+        <AuthNotice message={notice} />
+      </form>
+
+      <AuthDivider>hoặc đăng ký nhanh với</AuthDivider>
+      <OAuthButtons />
+    </div>
+  );
+}

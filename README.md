@@ -89,6 +89,12 @@ Chưa có Supabase nên `repositories/card.repository.ts` đọc dữ liệu m�
 
 Thêm sản phẩm: thêm một dòng vào file của game tương ứng, web tự hiện ở danh mục, bộ lọc, trang chủ và trang chi tiết. Khi có Supabase chỉ cần sửa `card.repository.ts` (dữ liệu mẫu chuyển thành `supabase/seed.sql`).
 
+### Tài khoản (đăng nhập, đăng ký)
+
+Đã có giao diện `/login` (email + mật khẩu, số điện thoại + mã OTP, Google, Facebook), `/signup`, `/forgot-password` và nút "Đăng nhập" trên header. Form kiểm tra dữ liệu ngay trên trình duyệt, nhưng **chưa nối Supabase Auth**: bấm gửi thì form báo "chưa kết nối", không giả vờ thành công.
+
+Khi có Supabase, chỉ cần sửa thân các hàm trong `hooks/use-auth.ts` (ghi chú trong file nói rõ hàm nào gọi API nào của `supabase.auth`); các form không phải đổi.
+
 ## Getting Started
 
 First, run the development server:

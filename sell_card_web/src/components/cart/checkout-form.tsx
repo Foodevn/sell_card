@@ -1,30 +1,30 @@
 "use client";
 
 import Link from "next/link";
-import { use, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { use, useEffect, useId, useRef, useState, type ComponentProps, type FormEvent } from "react";
 import { browser } from "react-dom";
 
 import { lineMeta } from "@/components/cart/cart-view";
+import { FormField, inputClass } from "@/components/ui/form-field";
 import { PAYMENT_METHODS, SHIPPING_INSURANCE_RATE, SHIPPING_METHODS, type ShippingMethodId } from "@/constants/checkout";
 import { ROUTES } from "@/constants/routes";
 import { SITE } from "@/constants/site";
 import { useCart } from "@/hooks/use-cart";
 import { cx, formatVnd } from "@/lib/format";
+import { isValidPhone, normalizePhone, PHONE_ERROR } from "@/lib/validation";
 
 // Thanh toán: bỏ gần hết trang trí. Kiểm tra khi bấm "Đặt hàng": lỗi hiện ngay dưới ô,
 // có bảng tóm tắt lỗi ở đầu form (được focus) và giữ nguyên mọi giá trị đã nhập.
 
 type FieldName = "fullName" | "phone" | "province" | "address";
 
-const PHONE_PATTERN = /^(0|\+84)(3|5|7|8|9)\d{8}$/;
-
 function validate(data: FormData): Partial<Record<FieldName, string>> {
   const value = (name: FieldName) => String(data.get(name) ?? "").trim();
   const errors: Partial<Record<FieldName, string>> = {};
   if (!value("fullName")) errors.fullName = "Nhập họ tên người nhận.";
-  const phone = value("phone").replace(/[\s.-]/g, "");
+  const phone = normalizePhone(value("phone"));
   if (!phone) errors.phone = "Nhập số điện thoại để shipper liên hệ.";
-  else if (!PHONE_PATTERN.test(phone)) errors.phone = "Số điện thoại gồm 10 số, bắt đầu bằng 03, 05, 07, 08 hoặc 09.";
+  else if (!isValidPhone(phone)) errors.phone = PHONE_ERROR;
   if (!value("province")) errors.province = "Nhập tỉnh / thành phố.";
   if (!value("address")) errors.address = "Nhập số nhà, đường, phường / xã.";
   return errors;
@@ -37,43 +37,10 @@ const FIELD_LABELS: Record<FieldName, string> = {
   address: "Địa chỉ",
 };
 
-function Field({
-  name,
-  label,
-  error,
-  hint,
-  children,
-}: {
-  name: string;
-  label: string;
-  error?: string;
-  hint?: string;
-  children: (props: { id: string; "aria-invalid": boolean; "aria-describedby"?: string }) => ReactNode;
-}) {
-  const id = `checkout-${name}`;
-  const describedBy = [hint && `${id}-hint`, error && `${id}-error`].filter(Boolean).join(" ") || undefined;
-  return (
-    <div className="flex flex-col gap-1.5">
-      <label htmlFor={id} className="text-sm font-semibold">
-        {label}
-      </label>
-      {children({ id, "aria-invalid": Boolean(error), "aria-describedby": describedBy })}
-      {hint && (
-        <p id={`${id}-hint`} className="text-xs text-mute">
-          {hint}
-        </p>
-      )}
-      {error && (
-        <p id={`${id}-error`} className="text-sm font-medium text-sold">
-          {error}
-        </p>
-      )}
-    </div>
-  );
+/** Ô nhập của form thanh toán: id dạng checkout-<name> để bảng tóm tắt lỗi link tới được. */
+function Field({ name, ...props }: Omit<ComponentProps<typeof FormField>, "id"> & { name: string }) {
+  return <FormField id={`checkout-${name}`} {...props} />;
 }
-
-const inputClass = (error?: string) =>
-  cx("min-h-12 w-full border bg-cell px-3 text-base", error ? "border-sold border-2" : "border-rule");
 
 export function CheckoutForm() {
   use(browser("Giỏ hàng được lưu trong localStorage của trình duyệt."));
