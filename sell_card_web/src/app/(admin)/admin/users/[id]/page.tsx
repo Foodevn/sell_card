@@ -2,11 +2,13 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense, type ReactNode } from "react";
 
+import { OrderTable } from "@/components/admin/order-table";
 import { UserActions } from "@/components/admin/user-actions";
 import { RoleBadge, StatusBadge, UserAvatar } from "@/components/admin/user-badges";
 import { ROUTES } from "@/constants/routes";
 import { SIGN_UP_METHOD_LABELS } from "@/constants/users";
 import { formatDate, formatPhone, formatVnd } from "@/lib/format";
+import { orderService } from "@/services/order.service";
 import { userService } from "@/services/user.service";
 
 // Chi tiết một người dùng: thông tin liên hệ, hoạt động mua hàng, ghi chú nội bộ và thao tác quản trị.
@@ -49,8 +51,7 @@ const muted = (text: string) => <span className="font-sans text-mute">{text}</sp
 async function UserDetail({ id }: { id: string }) {
   const user = await userService.getUser(id);
   if (!user) notFound();
-
-  const averageVnd = user.orderCount > 0 ? Math.round(user.totalSpentVnd / user.orderCount / 1000) * 1000 : null;
+  const orders = await orderService.listOrdersByUser(user.id);
 
   return (
     <>
@@ -99,10 +100,19 @@ async function UserDetail({ id }: { id: string }) {
               ["Tham gia", formatDate(user.createdAt)],
               ["Đăng nhập gần nhất", user.lastSignInAt ? formatDate(user.lastSignInAt) : muted("Chưa đăng nhập lần nào")],
               ["Số đơn", String(user.orderCount)],
-              ["Tổng đã chi", formatVnd(user.totalSpentVnd)],
-              ["Trung bình mỗi đơn", averageVnd === null ? muted("Chưa có đơn") : formatVnd(averageVnd)],
+              ["Tổng đã chi", <span key="spent">{formatVnd(user.totalSpentVnd)} {muted("(đơn đã giao)")}</span>],
             ]}
           />
+          <section aria-labelledby="user-orders-title">
+            <h2 id="user-orders-title" className="border-b border-rule px-4 py-3 font-semibold sm:px-6">
+              Đơn hàng ({orders.length})
+            </h2>
+            {orders.length === 0 ? (
+              <p className="border-b border-rule px-4 py-4 text-sm text-mute sm:px-6">Chưa có đơn nào.</p>
+            ) : (
+              <OrderTable orders={orders} showCustomer={false} />
+            )}
+          </section>
           <section aria-labelledby="user-note-title" className="border-rule max-lg:border-b">
             <h2 id="user-note-title" className="border-b border-rule px-4 py-3 font-semibold sm:px-6">
               Ghi chú nội bộ

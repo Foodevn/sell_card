@@ -4,11 +4,34 @@ import type { UserRole, UserStatus } from "@/constants/users";
 import { normalize } from "@/lib/text";
 import type { User } from "@/models/user.model";
 
-import { SAMPLE_USERS } from "./sample-data/users";
+import { SAMPLE_ORDERS } from "./sample-data/orders";
+import { SAMPLE_USERS, type UserRecord } from "./sample-data/users";
 
 // Repository người dùng: tầng DUY NHẤT đọc dữ liệu người dùng.
 // Hiện đọc dữ liệu mẫu trong bộ nhớ; khi có Supabase thì đọc bảng `profiles` (chỉ bằng khoá service_role
 // ở server, sau khi đã kiểm tra người gọi là quản trị). Service / UI không phải đổi.
+
+/**
+ * Gắn số đơn và tổng đã chi (từ bảng đơn hàng), như một view trong database.
+ * Số đơn đếm mọi đơn; tổng đã chi chỉ tính đơn đã giao.
+ * Dữ liệu mẫu: khách phải đăng nhập mới đặt được, nên lần đăng nhập gần nhất không sớm hơn đơn mới nhất.
+ */
+function withOrderStats(record: UserRecord): User {
+  const orders = SAMPLE_ORDERS.filter((order) => order.userId === record.id);
+  const lastOrderAt = Math.max(0, ...orders.map((order) => order.createdAt.getTime()));
+  const lastSignInAt =
+    record.lastSignInAt && record.lastSignInAt.getTime() < lastOrderAt ? new Date(lastOrderAt) : record.lastSignInAt;
+  return {
+    ...record,
+    lastSignInAt,
+    orderCount: orders.length,
+    totalSpentVnd: orders
+      .filter((order) => order.status === "delivered")
+      .reduce((sum, order) => sum + order.totalVnd, 0),
+  };
+}
+
+const USERS: User[] = SAMPLE_USERS.map(withOrderStats);
 
 export interface FindUsersFilter {
   q?: string;
@@ -29,7 +52,7 @@ function matchesKeyword(user: User, keyword: string): boolean {
 
 export const userRepository = {
   async findMany(filter: FindUsersFilter): Promise<User[]> {
-    return SAMPLE_USERS.filter(
+    return USERS.filter(
       (user) =>
         (!filter.role || user.role === filter.role) &&
         (!filter.status || user.status === filter.status) &&
@@ -38,10 +61,10 @@ export const userRepository = {
   },
 
   async findAll(): Promise<User[]> {
-    return SAMPLE_USERS;
+    return USERS;
   },
 
   async findById(id: string): Promise<User | null> {
-    return SAMPLE_USERS.find((user) => user.id === id) ?? null;
+    return USERS.find((user) => user.id === id) ?? null;
   },
 };

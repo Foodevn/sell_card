@@ -18,10 +18,10 @@ export function AdminLayout({ children }: { children: ReactNode }) {
         Bỏ qua đến nội dung
       </a>
 
-      <header className="sticky top-0 z-30 bg-slab text-white [&_:focus-visible]:outline-white">
+      <header className="sticky top-0 z-30 bg-slab text-white print:hidden [&_:focus-visible]:outline-white">
         <div className="frame flex h-14 items-stretch border-x-[#333]">
           <Link
-            href={ROUTES.adminUsers}
+            href={ROUTES.adminOrders}
             aria-label={`Quản trị ${SITE.name}`}
             className="flex items-center gap-2.5 border-r border-[#333] px-3 hover:bg-white/10 focus-visible:-outline-offset-2 sm:px-5"
           >
@@ -47,15 +47,15 @@ export function AdminLayout({ children }: { children: ReactNode }) {
         </div>
       </header>
 
-      <p className="frame flex items-start gap-2 border-b border-rule px-4 py-2 text-sm sm:px-6">
+      <p className="frame flex items-start gap-2 border-b border-rule px-4 py-2 text-sm print:hidden sm:px-6">
         <span aria-hidden="true" className="tick mt-1.5" />
         <span>
-          Bản giao diện: chưa có đăng nhập nên ai cũng mở được trang quản trị, các thao tác chưa lưu vào database. Danh sách
-          người dùng là dữ liệu mẫu.
+          Bản giao diện: chưa có đăng nhập nên ai cũng mở được trang quản trị, các thao tác chưa lưu vào database. Đơn hàng
+          và người dùng là dữ liệu mẫu.
         </span>
       </p>
 
-      <main id="main" tabIndex={-1} className="frame flex flex-1 flex-col focus:outline-none">
+      <main id="main" tabIndex={-1} className="frame flex flex-1 flex-col focus:outline-none print:border-0">
         {children}
       </main>
     </div>

@@ -8,7 +8,7 @@ import { ROUTES } from "@/constants/routes";
 export function AdminLink() {
   return (
     <Link
-      href={ROUTES.adminUsers}
+      href={ROUTES.adminOrders}
       aria-label="Trang quản trị"
       className="flex h-full items-center gap-2 px-3 font-mono text-sm whitespace-nowrap hover:bg-cell focus-visible:-outline-offset-2 sm:px-5"
     >

@@ -5,19 +5,25 @@ import { normalize } from "@/lib/text";
 import type { User } from "@/models/user.model";
 
 // Người dùng mẫu cho trang quản trị. Tên là tên tự đặt; email dùng tên miền example.com (dành riêng cho
-// ví dụ, không gửi được thư); số điện thoại dạng 0900xxxxxx. Số đơn và tổng chi là số mẫu.
+// ví dụ, không gửi được thư); số điện thoại dạng 0900xxxxxx.
 // Thuộc tính được sinh cố định từ thứ tự trong danh sách: lần chạy nào cũng giống nhau.
+// Số đơn và tổng chi KHÔNG lưu ở đây: user.repository tính từ đơn mẫu (orders.ts), như một view trong database.
 
 /** Ngày cuối của dữ liệu mẫu: không có ngày đăng ký / đăng nhập nào sau ngày này. */
 const SAMPLE_END = Date.UTC(2026, 11, 9);
 const CUSTOMERS_FROM = Date.UTC(2026, 2, 1);
 const DAY = 86_400_000;
 
+/** Người dùng chưa gồm số đơn, tổng chi (tính từ bảng đơn hàng). */
+export type UserRecord = Omit<User, "orderCount" | "totalSpentVnd">;
+
 interface Seed {
   name: string;
   role?: UserRole;
   status?: UserStatus;
   method?: SignUpMethod;
+  /** Ngày tham gia cố định (YYYY-MM-DD), cho khách có đơn mẫu: phải trước đơn đầu tiên. */
+  joined?: string;
   note?: string;
 }
 
@@ -90,7 +96,7 @@ function pickMethod(roll: number): SignUpMethod {
   return "facebook";
 }
 
-function buildUser(seed: Seed, index: number): User {
+function buildUser(seed: Seed, index: number): UserRecord {
   const next = random(index + 1);
   const role = seed.role ?? "customer";
   const status = seed.status ?? "active";
@@ -99,16 +105,14 @@ function buildUser(seed: Seed, index: number): User {
 
   // Nhân viên có tài khoản từ đầu năm; khách đăng ký rải rác từ tháng 3.
   const from = isCustomer ? CUSTOMERS_FROM : Date.UTC(2026, 0, 5);
-  const createdAt = from + Math.floor(next() * ((isCustomer ? SAMPLE_END - DAY : Date.UTC(2026, 1, 20)) - from));
+  const randomJoin = from + Math.floor(next() * ((isCustomer ? SAMPLE_END - DAY : Date.UTC(2026, 1, 20)) - from));
+  const createdAt = seed.joined ? Date.parse(`${seed.joined}T09:00:00+07:00`) : randomJoin;
 
   const hasEmail = method !== "phone" || next() < 0.5;
   const hasPhone = method === "phone" || method === "email" || next() < 0.6;
   const phone = `0900${String(Math.floor(next() * 1_000_000)).padStart(6, "0")}`;
 
   const verified = status !== "unverified";
-  const orderCount = isCustomer && verified ? Math.floor(next() ** 2 * 25) : 0;
-  const averageOrderVnd = 150_000 + next() * 2_850_000;
-  const totalSpentVnd = Math.round((orderCount * averageOrderVnd) / 10_000) * 10_000;
   const lastSignInAt = verified ? createdAt + Math.floor(next() * (SAMPLE_END - createdAt)) : null;
 
   return {
@@ -120,12 +124,10 @@ function buildUser(seed: Seed, index: number): User {
     status,
     signUpMethod: method,
     marketingOptIn: isCustomer && next() < 0.55,
-    orderCount,
-    totalSpentVnd,
     createdAt: new Date(createdAt),
     lastSignInAt: lastSignInAt === null ? null : new Date(lastSignInAt),
     note: seed.note ?? null,
   };
 }
 
-export const SAMPLE_USERS: User[] = SEEDS.map(buildUser);
+export const SAMPLE_USERS: UserRecord[] = SEEDS.map(buildUser);

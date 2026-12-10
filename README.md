@@ -95,10 +95,25 @@ Thêm sản phẩm: thêm một dòng vào file của game tương ứng, web t�
 
 Khi có Supabase, chỉ cần sửa thân các hàm trong `hooks/use-auth.ts` (ghi chú trong file nói rõ hàm nào gọi API nào của `supabase.auth`); các form không phải đổi.
 
+### Đơn hàng
+
+Phía khách:
+- `/orders`: tra cứu đơn bằng mã đơn + số điện thoại người nhận (gọi `POST /api/orders/lookup`, chạy thật trên đơn mẫu; số điện thoại bị che, không hiện địa chỉ).
+- `/checkout/success?code=...`: trang đặt hàng thành công (mở bằng mã đơn nên không hiện thông tin người nhận). Xem thử: `/checkout/success?code=CV261210-034`.
+- Nút "Đặt hàng" ở `/checkout` gọi `placeOrder` trong `hooks/use-orders.ts`: **chưa nối server** nên vẫn báo lỗi. Khi có API thì form tự chuyển sang trang thành công và xoá giỏ.
+- "Đơn hàng của tôi" làm sau khi có đăng nhập thật.
+
+Phía shop:
+- `/admin/orders`: tab theo trạng thái (Chờ xác nhận → Đang đóng gói → Đang giao → Đã giao, Đã hủy, Hoàn trả); tìm theo mã đơn, tên, số điện thoại, mã vận đơn; lọc theo thanh toán và vận chuyển.
+- `/admin/orders/[mã]`: sản phẩm cần lấy (ghi rõ tình trạng / điểm grade), người nhận, thu hộ COD, mã vận đơn, lịch sử đơn và thao tác xử lý (chưa lưu: `hooks/use-admin-order-actions.ts`).
+- `/admin/orders/[mã]/packing-slip`: phiếu đóng gói để in.
+- 35 đơn mẫu trong `repositories/sample-data/orders.ts`. Số đơn và tổng chi của người dùng được tính từ các đơn này.
+
 ### Trang quản trị (`/admin`)
 
+- `/admin` chuyển tới `/admin/orders` (mục Đơn hàng ở trên).
 - `/admin/users`: quản lý người dùng. Có ô thống kê (bấm để lọc nhanh), tìm theo tên không dấu, email hoặc số điện thoại, lọc vai trò và trạng thái, sắp xếp, phân trang.
-- `/admin/users/[id]`: chi tiết người dùng, kèm thao tác đổi vai trò, khóa / mở khóa, gửi email đặt lại mật khẩu.
+- `/admin/users/[id]`: chi tiết người dùng (kèm danh sách đơn của người đó), có thao tác đổi vai trò, khóa / mở khóa, gửi email đặt lại mật khẩu.
 - Mở từ nút "Quản trị" trên header (màn từ 768px) hoặc link "Trang quản trị" ở chân trang.
 - Layout riêng `layouts/admin-layout.tsx`, route group `app/(admin)/`.
 - Người dùng là dữ liệu mẫu trong `repositories/sample-data/users.ts`.

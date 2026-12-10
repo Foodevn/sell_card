@@ -53,6 +53,9 @@ function Footer() {
     {
       title: "Mua hàng",
       items: [
+        <Link key="lookup" href={ROUTES.orderLookup} className="font-medium text-ink underline underline-offset-2">
+          Tra cứu đơn hàng
+        </Link>,
         "Thanh toán: COD, VietQR, VNPay, MoMo, ZaloPay",
         "Giao hàng: GHN, GHTK, Viettel Post",
         "Đóng gói chống cong, có bảo hiểm cho đơn giá trị cao",
@@ -83,7 +86,7 @@ function Footer() {
           {SITE.name} là shop độc lập. Pokémon, One Piece, Yu-Gi-Oh! và Magic: The Gathering là thương hiệu của các chủ sở
           hữu tương ứng; tên game chỉ dùng để mô tả sản phẩm. Giá và hình trên trang hiện là dữ liệu mẫu.
         </p>
-        <Link href={ROUTES.adminUsers} className="inline-flex min-h-6 items-center underline underline-offset-2 hover:text-ink">
+        <Link href={ROUTES.adminOrders} className="inline-flex min-h-6 items-center underline underline-offset-2 hover:text-ink">
           Trang quản trị
         </Link>
       </div>

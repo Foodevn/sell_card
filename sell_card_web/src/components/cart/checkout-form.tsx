@@ -1,15 +1,23 @@
 "use client";
 
 import Link from "next/link";
-import { use, useEffect, useId, useRef, useState, type ComponentProps, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
+import { use, useEffect, useId, useRef, useState, useTransition, type ComponentProps, type FormEvent } from "react";
 import { browser } from "react-dom";
 
 import { lineMeta } from "@/components/cart/cart-view";
 import { FormField, inputClass } from "@/components/ui/form-field";
-import { PAYMENT_METHODS, SHIPPING_INSURANCE_RATE, SHIPPING_METHODS, type ShippingMethodId } from "@/constants/checkout";
+import {
+  PAYMENT_METHODS,
+  SHIPPING_INSURANCE_RATE,
+  SHIPPING_METHODS,
+  isPaymentMethodId,
+  type ShippingMethodId,
+} from "@/constants/checkout";
 import { ROUTES } from "@/constants/routes";
 import { SITE } from "@/constants/site";
 import { useCart } from "@/hooks/use-cart";
+import { useOrders } from "@/hooks/use-orders";
 import { cx, formatVnd } from "@/lib/format";
 import { isValidPhone, normalizePhone, PHONE_ERROR } from "@/lib/validation";
 
@@ -44,11 +52,14 @@ function Field({ name, ...props }: Omit<ComponentProps<typeof FormField>, "id"> 
 
 export function CheckoutForm() {
   use(browser("Giỏ hàng được lưu trong localStorage của trình duyệt."));
-  const { lines, subtotalVnd } = useCart();
+  const { lines, subtotalVnd, clear } = useCart();
   const [errors, setErrors] = useState<Partial<Record<FieldName, string>>>({});
   const [shippingId, setShippingId] = useState<ShippingMethodId>("ghn");
   const [insured, setInsured] = useState(subtotalVnd >= SITE.insuranceThresholdVnd);
   const [notice, setNotice] = useState<string | null>(null);
+  const [placing, startPlacing] = useTransition();
+  const { placeOrder } = useOrders();
+  const router = useRouter();
   const [dirty, setDirty] = useState(false);
   const summaryRef = useRef<HTMLDivElement>(null);
   const groupId = useId();
@@ -85,8 +96,33 @@ export function CheckoutForm() {
       requestAnimationFrame(() => summaryRef.current?.focus());
       return;
     }
-    // Chưa có API đặt hàng: không giả vờ đã đặt thành công.
-    setNotice("Chưa gửi được đơn: phần đặt hàng chưa nối với server. Thông tin bạn nhập vẫn được giữ trên form.");
+    const data = new FormData(event.currentTarget);
+    const text = (name: string) => String(data.get(name) ?? "").trim();
+    const payment = text("payment");
+    setNotice(null);
+    startPlacing(async () => {
+      // Chưa có API đặt hàng: placeOrder trả lỗi, không giả vờ đã đặt thành công (xem hooks/use-orders.ts).
+      const result = await placeOrder({
+        recipient: {
+          fullName: text("fullName"),
+          phone: normalizePhone(text("phone")),
+          province: text("province"),
+          address: text("address"),
+        },
+        note: text("note") || null,
+        lines: lines.map((line) => ({ listingId: line.listingId, quantity: line.quantity })),
+        shippingMethod: shippingId,
+        insured,
+        paymentMethod: isPaymentMethodId(payment) ? payment : "cod",
+      });
+      if (!result.ok) {
+        setNotice(result.error);
+        return;
+      }
+      setDirty(false);
+      clear();
+      router.push(ROUTES.checkoutSuccess(result.code));
+    });
   }
 
   const errorEntries = Object.entries(errors) as Array<[FieldName, string]>;
@@ -250,8 +286,8 @@ export function CheckoutForm() {
           <span className="font-semibold">Tổng thanh toán</span>
           <span className="tabular text-2xl font-bold">{formatVnd(totalVnd)}</span>
         </div>
-        <button type="submit" className="btn-primary w-full">
-          Đặt hàng
+        <button type="submit" disabled={placing} className="btn-primary w-full">
+          {placing ? "Đang gửi đơn…" : "Đặt hàng"}
         </button>
         <p role="status" className="text-sm">
           {notice}

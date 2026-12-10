@@ -21,3 +21,26 @@ export type PaymentMethodId = (typeof PAYMENT_METHODS)[number]["id"];
 
 /** Phí bảo hiểm vận chuyển: % giá trị hàng. */
 export const SHIPPING_INSURANCE_RATE = 0.005;
+
+export function isShippingMethodId(value: string): value is ShippingMethodId {
+  return SHIPPING_METHODS.some((method) => method.id === value);
+}
+
+export function isPaymentMethodId(value: string): value is PaymentMethodId {
+  return PAYMENT_METHODS.some((method) => method.id === value);
+}
+
+/** Tên ngắn của cách thanh toán (bảng quản trị, phiếu đóng gói). */
+export const PAYMENT_METHOD_SHORT_LABELS: Record<PaymentMethodId, string> = {
+  cod: "COD",
+  vietqr: "VietQR",
+  vnpay: "VNPay",
+  momo: "MoMo",
+  zalopay: "ZaloPay",
+};
+
+export const SHIPPING_METHOD_LABELS: Record<ShippingMethodId, string> = {
+  ghn: "GHN",
+  ghtk: "GHTK",
+  "viettel-post": "Viettel Post",
+};

@@ -6,8 +6,11 @@ import { usePathname } from "next/navigation";
 import { ROUTES } from "@/constants/routes";
 import { cx } from "@/lib/format";
 
-// Menu quản trị. Thêm mục mới (Sản phẩm, Đơn hàng, Báo cáo theo docs/spec.md) vào ITEMS khi có trang.
-const ITEMS = [{ href: ROUTES.adminUsers, label: "Người dùng" }];
+// Menu quản trị. Thêm mục mới (Sản phẩm, Báo cáo theo docs/spec.md) vào ITEMS khi có trang.
+const ITEMS = [
+  { href: ROUTES.adminOrders, label: "Đơn hàng" },
+  { href: ROUTES.adminUsers, label: "Người dùng" },
+];
 
 const linkClass =
   "flex h-full items-center px-3 text-sm whitespace-nowrap hover:bg-white/10 focus-visible:-outline-offset-2 sm:px-4";

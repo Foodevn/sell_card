@@ -1,0 +1,81 @@
+import Form from "next/form";
+import Link from "next/link";
+
+import { PAYMENT_METHOD_SHORT_LABELS, PAYMENT_METHODS, SHIPPING_METHOD_LABELS, SHIPPING_METHODS } from "@/constants/checkout";
+import { ORDER_PARAMS, ORDER_SORT_LABELS, ORDER_SORT_OPTIONS } from "@/constants/orders";
+import { ROUTES } from "@/constants/routes";
+
+// Bộ lọc đơn: form GET, giữ tab trạng thái đang chọn (trường ẩn). Đổi bộ lọc thì về trang 1.
+
+const fieldClass = "min-h-11 w-full border border-rule bg-cell px-3 text-base font-normal";
+const labelClass = "flex flex-col gap-1.5 text-sm font-semibold";
+
+export function OrderFilters({ params }: { params: URLSearchParams }) {
+  const status = params.get(ORDER_PARAMS.status);
+  const hasFilters = [ORDER_PARAMS.q, ORDER_PARAMS.payment, ORDER_PARAMS.shipping].some((name) => params.get(name));
+  const clearHref = status ? `${ROUTES.adminOrders}?${ORDER_PARAMS.status}=${status}` : ROUTES.adminOrders;
+
+  return (
+    <Form
+      key={params.toString()}
+      action={ROUTES.adminOrders}
+      role="search"
+      className="grid gap-3 border-b border-rule px-4 py-4 sm:grid-cols-2 sm:px-6 lg:grid-cols-[minmax(0,1fr)_10rem_10rem_11rem_auto] lg:items-end"
+    >
+      {status && <input type="hidden" name={ORDER_PARAMS.status} value={status} />}
+      <label className={`${labelClass} sm:col-span-2 lg:col-span-1`}>
+        Tìm kiếm
+        <input
+          type="search"
+          name={ORDER_PARAMS.q}
+          defaultValue={params.get(ORDER_PARAMS.q) ?? ""}
+          placeholder="Mã đơn, tên, số điện thoại, mã vận đơn"
+          autoComplete="off"
+          className={fieldClass}
+        />
+      </label>
+      <label className={labelClass}>
+        Thanh toán
+        <select name={ORDER_PARAMS.payment} defaultValue={params.get(ORDER_PARAMS.payment) ?? ""} className={fieldClass}>
+          <option value="">Tất cả</option>
+          {PAYMENT_METHODS.map((method) => (
+            <option key={method.id} value={method.id}>
+              {PAYMENT_METHOD_SHORT_LABELS[method.id]}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className={labelClass}>
+        Vận chuyển
+        <select name={ORDER_PARAMS.shipping} defaultValue={params.get(ORDER_PARAMS.shipping) ?? ""} className={fieldClass}>
+          <option value="">Tất cả</option>
+          {SHIPPING_METHODS.map((method) => (
+            <option key={method.id} value={method.id}>
+              {SHIPPING_METHOD_LABELS[method.id]}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className={labelClass}>
+        Sắp xếp
+        <select name={ORDER_PARAMS.sort} defaultValue={params.get(ORDER_PARAMS.sort) ?? "newest"} className={fieldClass}>
+          {ORDER_SORT_OPTIONS.map((option) => (
+            <option key={option} value={option}>
+              {ORDER_SORT_LABELS[option]}
+            </option>
+          ))}
+        </select>
+      </label>
+      <div className="flex gap-2 sm:col-span-2 lg:col-span-1">
+        <button type="submit" className="btn-primary min-h-11 flex-1 lg:flex-none">
+          Lọc
+        </button>
+        {hasFilters && (
+          <Link href={clearHref} className="btn-secondary min-h-11 flex-1 px-4 lg:flex-none">
+            Xóa lọc
+          </Link>
+        )}
+      </div>
+    </Form>
+  );
+}
