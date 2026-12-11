@@ -1,0 +1,2 @@
+# Biến cho Docker Compose (ví dụ SUPABASE_INTERNAL_URL, WEB_PORT); mỗi máy một khác, không commit.
+.env
