@@ -19,6 +19,25 @@ docker compose down -v                    # tắt và xoá volume node_modules/.
 - Không xoá thư mục `sell_card_web/node_modules` và `sell_card_web/.next` trên máy host khi container đang chạy: đó là điểm gắn volume, xoá đi thì Next báo `Could not find the Next.js package`. Lỡ xoá thì chạy `docker compose up -d --force-recreate`.
 - Hot reload dùng polling (mặc định 1000 ms) vì Docker Desktop trên Windows/macOS không báo sự kiện đổi file vào container. Nếu code nằm trong filesystem của WSL2 hoặc chạy Docker trên Linux, tắt polling bằng biến `WATCH_POLL_INTERVAL_MS=0`. Đổi cổng trên máy host bằng biến `WEB_PORT`.
 
+## Kết nối Supabase
+
+Đã cấu hình kết nối tới Supabase cloud, **chưa dùng cho tính năng nào**: chưa có bảng, repositories vẫn đọc dữ liệu mẫu, form tài khoản chưa gọi Supabase Auth.
+
+1. Copy `sell_card_web/.env.example` thành `sell_card_web/.env.local` và điền `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (Supabase Dashboard > Project Settings > API Keys). `.env.local` không được commit.
+2. Khởi động lại `npm run dev` để Next đọc biến mới.
+3. Chưa có `.env.local` thì web vẫn chạy bằng dữ liệu mẫu; chỉ khi gọi `createClient()` mới báo lỗi thiếu cấu hình.
+
+| File | Dùng ở đâu |
+| --- | --- |
+| `lib/supabase/client.ts` | Client Component, hooks (ví dụ `hooks/use-auth.ts`) |
+| `lib/supabase/server.ts` | Repositories, Route Handler, Server Function. Có `import "server-only"`; gọi `cookies()` nên với Cache Components phần dùng nó phải nằm trong `<Suspense>` |
+| `lib/supabase/proxy.ts` + `src/proxy.ts` | Chạy trước mỗi request, đổi token hết hạn và ghi lại cookie. Không chặn trang nào |
+| `lib/supabase/config.ts` | Đọc biến môi trường, tên cookie phiên cố định `sb-sell-card-auth-token` cho cả client và server |
+
+- Publishable key được phép lộ ra trình duyệt; dữ liệu được bảo vệ bằng RLS. Không đưa secret key (`sb_secret_...`) vào biến `NEXT_PUBLIC_*`.
+- `compose.yaml` để trống `SUPABASE_INTERNAL_URL`, nên server trong container gọi thẳng URL cloud. Muốn dùng Supabase local (Supabase CLI) thì đặt `SUPABASE_INTERNAL_URL=http://host.docker.internal:54321` trong file `.env` ở thư mục gốc repo rồi `docker compose up -d`.
+- Sửa `compose.yaml` xong phải chạy `docker compose up -d` để tạo lại container (dev server đang chạy sẽ dừng, chạy lại `docker compose exec web npm run dev`).
+
 ## Cấu trúc thư mục `sell_card_web/src`
 
 ```
@@ -39,7 +58,10 @@ src/
 │   ├── ui/                 #   component chung không có nghiệp vụ (badge, button...)
 │   └── card/               #   component theo tính năng (thẻ bài)
 ├── hooks/                  # React hooks cho Client Component (state, gọi API)
-└── layouts/                # Khung trang: header, footer... (main-layout, sau này admin-layout)
+├── layouts/                # Khung trang: header, footer... (main-layout, sau này admin-layout)
+├── lib/                    # Hàm tiện ích không thuộc tầng nào (format, validation...)
+│   └── supabase/           #   kết nối Supabase: config, client (trình duyệt), server, proxy
+└── proxy.ts                # Proxy của Next.js 16 (tên cũ: middleware): làm mới phiên đăng nhập Supabase
 ```
 
 ### Luồng gọi giữa các tầng
@@ -78,7 +100,7 @@ Client Component           components ─► hooks ─► fetch /api/... (đi ti
 
 ### Dữ liệu mẫu
 
-Chưa có Supabase nên `repositories/card.repository.ts` đọc dữ liệu mẫu trong bộ nhớ, để ở `repositories/sample-data/` (khoảng 135 sản phẩm):
+Supabase đã kết nối nhưng chưa có bảng nên `repositories/card.repository.ts` vẫn đọc dữ liệu mẫu trong bộ nhớ, để ở `repositories/sample-data/` (khoảng 135 sản phẩm):
 
 | File | Nội dung |
 | --- | --- |

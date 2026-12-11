@@ -36,9 +36,12 @@ services:
       # Code nằm trong filesystem của WSL2 hoặc chạy Docker trên Linux: đặt WATCH_POLL_INTERVAL_MS=0 để tắt polling.
       WATCHPACK_POLLING: ${WATCH_POLL_INTERVAL_MS:-1000}
       WATCH_POLL_INTERVAL_MS: ${WATCH_POLL_INTERVAL_MS:-1000}
-      # Server Next trong container gọi Supabase local (Supabase CLI chạy trên máy host)
-      # qua host.docker.internal; trình duyệt vẫn dùng NEXT_PUBLIC_SUPABASE_URL (127.0.0.1:54321).
-      SUPABASE_INTERNAL_URL: http://host.docker.internal:54321
+      # Địa chỉ Supabase mà server Next (trong container) gọi tới. Bỏ trống = dùng NEXT_PUBLIC_SUPABASE_URL
+      # trong sell_card_web/.env.local, đúng cho Supabase cloud.
+      # Chạy Supabase local bằng Supabase CLI trên máy host: đặt SUPABASE_INTERNAL_URL=http://host.docker.internal:54321
+      # (trong file .env ở thư mục gốc repo hoặc biến môi trường của shell), vì 127.0.0.1 trong container
+      # không phải máy host; trình duyệt vẫn dùng NEXT_PUBLIC_SUPABASE_URL (http://127.0.0.1:54321).
+      SUPABASE_INTERNAL_URL: ${SUPABASE_INTERNAL_URL:-}
     extra_hosts:
       # Cần cho Linux; Docker Desktop (Windows/macOS) đã có sẵn host.docker.internal.
       - "host.docker.internal:host-gateway"

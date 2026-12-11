@@ -1,0 +1,36 @@
+// Supabase client cho code chạy trên server: repositories (gọi từ Server Component, Route Handler,
+// Server Function). Mỗi request tạo một client mới, không dùng chung giữa các request.
+//
+// Gọi cookies() là đọc dữ liệu theo request: với Cache Components, phần trang dùng client này
+// phải nằm trong <Suspense>, nếu không trang sẽ không prerender được.
+
+import "server-only";
+
+import { createServerClient } from "@supabase/ssr";
+import { cookies } from "next/headers";
+
+import { getSupabaseConfig, getSupabaseServerUrl, SUPABASE_COOKIE_OPTIONS } from "./config";
+
+export async function createClient() {
+  const { publishableKey } = getSupabaseConfig();
+  const cookieStore = await cookies();
+
+  return createServerClient(getSupabaseServerUrl(), publishableKey, {
+    cookieOptions: SUPABASE_COOKIE_OPTIONS,
+    cookies: {
+      getAll() {
+        return cookieStore.getAll();
+      },
+      setAll(cookiesToSet) {
+        try {
+          for (const { name, value, options } of cookiesToSet) {
+            cookieStore.set(name, value, options);
+          }
+        } catch {
+          // Server Component không được ghi cookie (chỉ Server Function và Route Handler được).
+          // Bỏ qua an toàn vì proxy (src/proxy.ts) đã làm mới phiên trước khi trang render.
+        }
+      },
+    },
+  });
+}
