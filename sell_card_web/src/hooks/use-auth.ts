@@ -5,7 +5,10 @@
 //   signInWithPassword -> supabase.auth.signInWithPassword({ email, password })
 //   sendPhoneOtp       -> supabase.auth.signInWithOtp({ phone })
 //   verifyPhoneOtp     -> supabase.auth.verifyOtp({ phone, token, type: "sms" })
-//   signUp             -> supabase.auth.signUp({ email, password, phone, options: { data: { full_name } } })
+//   signUp             -> supabase.auth.signUp({ email, password,
+//                           options: { data: { full_name: fullName, phone, marketing_opt_in: marketing } } })
+//                         (trigger handle_new_user trong sql/tcg_shop_schema.sql chép các trường này sang bảng `profiles`;
+//                          không truyền `phone` ngoài options: đó là số đăng nhập OTP, không phải số liên hệ)
 //   signInWithProvider -> supabase.auth.signInWithOAuth({ provider })
 //   sendPasswordReset  -> supabase.auth.resetPasswordForEmail(email)
 // Form không phải sửa: chỉ cần trả { ok: true } hoặc { ok: false, error } như hiện tại.

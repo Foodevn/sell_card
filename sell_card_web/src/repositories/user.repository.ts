@@ -8,8 +8,9 @@ import { SAMPLE_ORDERS } from "./sample-data/orders";
 import { SAMPLE_USERS, type UserRecord } from "./sample-data/users";
 
 // Repository người dùng: tầng DUY NHẤT đọc dữ liệu người dùng.
-// Hiện đọc dữ liệu mẫu trong bộ nhớ; khi có Supabase thì đọc bảng `profiles` (chỉ bằng khoá service_role
-// ở server, sau khi đã kiểm tra người gọi là quản trị). Service / UI không phải đổi.
+// Hiện đọc dữ liệu mẫu trong bộ nhớ; khi có Supabase thì đọc view `user_overview` (profiles + auth.users +
+// thống kê đơn, xem sql/tcg_shop_schema.sql) chỉ bằng khoá service_role ở server, sau khi đã kiểm tra người gọi
+// là quản trị. Service / UI không phải đổi.
 
 /**
  * Gắn số đơn và tổng đã chi (từ bảng đơn hàng), như một view trong database.
