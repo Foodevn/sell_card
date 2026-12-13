@@ -1,1 +1,20 @@
-{"0": "Auth Forms and Checkout", "1": "Card Display and Homepage", "2": "Admin User Management", "3": "App Shell and Route Pages", "4": "Order and User Detail Views", "5": "Catalog Filters and Icons", "6": "Dependencies and Lint Rules", "7": "Sample Data Builders", "8": "Card DTOs and Query Parsing", "9": "Admin Orders List and Status", "10": "Card Domain Model Types", "11": "Supabase Client and Session", "12": "Shop Business Spec", "13": "Order DTOs and Service", "14": "Card Repository and Yu-Gi-Oh Data", "15": "Shopping Cart State", "16": "Docker Dev Environment", "17": "Planned Database Schema", "18": "Layered Architecture and Cards API", "19": "TypeScript Config", "20": "Order Model and Repository", "21": "Pokemon Sample Cards", "22": "Admin Order Actions", "23": "Sample Orders Data", "24": "MTG Sample Cards", "25": "Compose Web Service Config", "26": "Auth Action Stubs", "27": "README and Checkout Flow", "28": "Order Lookup API", "29": "Next.js Agent Instructions", "30": "Next.js and Vercel Logos", "31": "File Icon Asset", "32": "Globe Icon Asset", "33": "Window Icon Asset"}
+{
+  "0": "Auth Forms and Checkout",
+  "2": "Admin User Management",
+  "4": "Order and User Detail Views",
+  "5": "Catalog Filters and Icons",
+  "6": "Dependencies and Lint Rules",
+  "7": "Sample Data Builders",
+  "8": "Card DTOs and Query Parsing",
+  "10": "Card Domain Model Types",
+  "19": "TypeScript Config",
+  "21": "Pokemon Sample Cards",
+  "22": "Admin Order Actions",
+  "24": "MTG Sample Cards",
+  "25": "Compose Web Service Config",
+  "26": "Auth Action Stubs",
+  "30": "Next.js and Vercel Logos",
+  "31": "File Icon Asset",
+  "32": "Globe Icon Asset",
+  "33": "Window Icon Asset"
+}
