@@ -77,11 +77,17 @@ export function useCart() {
     const existing = current.find((item) => item.listingId === line.listingId);
     write(
       existing
-        ? current.map((item) =>
-            item.listingId === line.listingId ? { ...item, quantity: clamp(item.quantity + quantity) } : item,
+        ? // Thêm lại sản phẩm đã có: cộng số lượng và lấy thông tin mới nhất (giá có thể đã đổi).
+          current.map((item) =>
+            item.listingId === line.listingId ? { ...line, quantity: clamp(item.quantity + quantity) } : item,
           )
         : [...current, { ...line, quantity: clamp(quantity) }],
     );
+  }, []);
+
+  /** Cập nhật giá theo server (đặt hàng bị từ chối vì giá đã đổi). Dòng không có trong `prices` giữ nguyên. */
+  const updatePrices = useCallback((prices: Record<string, number>) => {
+    write(read().map((item) => (item.listingId in prices ? { ...item, priceVnd: prices[item.listingId] } : item)));
   }, []);
 
   const setQuantity = useCallback((listingId: string, quantity: number) => {
@@ -97,5 +103,5 @@ export function useCart() {
   const count = lines.reduce((sum, item) => sum + item.quantity, 0);
   const subtotalVnd = lines.reduce((sum, item) => sum + item.priceVnd * item.quantity, 0);
 
-  return { lines, count, subtotalVnd, add, setQuantity, remove, clear };
+  return { lines, count, subtotalVnd, add, updatePrices, setQuantity, remove, clear };
 }

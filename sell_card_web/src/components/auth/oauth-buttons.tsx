@@ -3,7 +3,7 @@
 import { useState, useTransition, type ReactElement } from "react";
 
 import { FormNotice } from "@/components/ui/form-notice";
-import { useAuth, type OAuthProvider } from "@/hooks/use-auth";
+import { toAuthNotice, useAuth, type AuthNotice, type OAuthProvider } from "@/hooks/use-auth";
 
 // Đăng nhập bằng Google / Facebook (Supabase Auth, OAuth). Logo dùng đúng màu của từng hãng như nút đăng nhập chuẩn.
 
@@ -59,13 +59,13 @@ export function AuthDivider({ children }: { children: string }) {
 
 export function OAuthButtons() {
   const { signInWithProvider } = useAuth();
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<AuthNotice | null>(null);
   const [pending, startTransition] = useTransition();
 
   function onClick(provider: OAuthProvider) {
     startTransition(async () => {
       const result = await signInWithProvider(provider);
-      setNotice(result.ok ? null : result.error);
+      setNotice(toAuthNotice(result));
     });
   }
 
@@ -85,7 +85,7 @@ export function OAuthButtons() {
           </button>
         ))}
       </div>
-      <FormNotice message={notice} />
+      <FormNotice message={notice?.message ?? null} tone={notice?.tone} />
     </div>
   );
 }

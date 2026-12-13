@@ -3,11 +3,13 @@
 
 import { createBrowserClient } from "@supabase/ssr";
 
+import type { Database } from "./database.types";
+
 import { getSupabaseConfig, SUPABASE_COOKIE_OPTIONS } from "./config";
 
 export function createClient() {
   const { url, publishableKey } = getSupabaseConfig();
-  return createBrowserClient(url, publishableKey, {
+  return createBrowserClient<Database>(url, publishableKey, {
     cookieOptions: SUPABASE_COOKIE_OPTIONS,
   });
 }

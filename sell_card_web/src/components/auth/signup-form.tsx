@@ -6,7 +6,7 @@ import { AuthDivider, OAuthButtons } from "@/components/auth/oauth-buttons";
 import { PasswordInput } from "@/components/auth/password-input";
 import { FormField, inputClass } from "@/components/ui/form-field";
 import { FormNotice } from "@/components/ui/form-notice";
-import { useAuth } from "@/hooks/use-auth";
+import { toAuthNotice, useAuth, type AuthNotice } from "@/hooks/use-auth";
 import { useFormValidation, type FieldErrors } from "@/hooks/use-form-validation";
 import { EMAIL_ERROR, isValidEmail, isValidPhone, normalizePhone, PASSWORD_MIN_LENGTH, PHONE_ERROR } from "@/lib/validation";
 
@@ -34,7 +34,7 @@ function validate(data: FormData): FieldErrors<Field> {
 
 export function SignupForm() {
   const { signUp } = useAuth();
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<AuthNotice | null>(null);
   const [pending, startTransition] = useTransition();
   const { errors, check, recheck } = useFormValidation(validate);
 
@@ -53,7 +53,7 @@ export function SignupForm() {
         password: String(data.get("password")),
         marketing: data.get("marketing") !== null,
       });
-      setNotice(result.ok ? null : result.error);
+      setNotice(toAuthNotice(result));
     });
   }
 
@@ -122,7 +122,7 @@ export function SignupForm() {
         <button type="submit" disabled={pending} className="btn-primary w-full">
           {pending ? "Đang tạo tài khoản…" : "Tạo tài khoản"}
         </button>
-        <FormNotice message={notice} />
+        <FormNotice message={notice?.message ?? null} tone={notice?.tone} />
       </form>
 
       <AuthDivider>hoặc đăng ký nhanh với</AuthDivider>

@@ -19,22 +19,69 @@ docker compose down -v                    # tắt và xoá volume node_modules/.
 - Không xoá thư mục `sell_card_web/node_modules` và `sell_card_web/.next` trên máy host khi container đang chạy: đó là điểm gắn volume, xoá đi thì Next báo `Could not find the Next.js package`. Lỡ xoá thì chạy `docker compose up -d --force-recreate`.
 - Hot reload dùng polling (mặc định 1000 ms) vì Docker Desktop trên Windows/macOS không báo sự kiện đổi file vào container. Nếu code nằm trong filesystem của WSL2 hoặc chạy Docker trên Linux, tắt polling bằng biến `WATCH_POLL_INTERVAL_MS=0`. Đổi cổng trên máy host bằng biến `WEB_PORT`.
 
+## Database (Supabase)
+
+Web đọc và ghi toàn bộ dữ liệu trên Supabase cloud: không còn dữ liệu mẫu trong code, **chưa có `.env.local` thì web không chạy**.
+
+### Tạo database
+
+Mở Supabase Dashboard > SQL Editor, dán và chạy lần lượt từng file trong thư mục `sql/`:
+
+| Thứ tự | File | Khi nào |
+| --- | --- | --- |
+| 1 | `sql/reset.sql` | Chỉ khi project đã chạy schema cũ. **Xoá sạch dữ liệu shop** (sản phẩm, đơn, profiles và vai trò admin), không xoá tài khoản trong Authentication |
+| 2 | `sql/tcg_shop_schema.sql` | Bảng, enum, RLS, trigger tạo profile, các hàm đặt đơn / đổi trạng thái đơn, view quản trị người dùng |
+| 3 | `sql/seed.sql` | Dữ liệu mẫu (game, set, sản phẩm, tồn kho, lịch sử giá, đơn mẫu). Chạy 1 lần, khi database còn trống |
+
+Sửa schema thì sửa `sql/tcg_shop_schema.sql` và `sell_card_web/src/lib/supabase/database.types.ts` cho khớp nhau (kiểu viết tay; có thể sinh lại bằng `npx supabase gen types typescript --project-id <project-ref>`).
+
+### Tạo tài khoản quản trị
+
+1. Đăng ký trên web, hoặc Dashboard > Authentication > Users > Add user (tick Auto Confirm User). Trigger tự tạo dòng `profiles` với vai trò `customer`.
+2. Nâng quyền trong SQL Editor:
+
+   ```sql
+   UPDATE public.profiles SET role = 'admin'
+   WHERE id = (SELECT id FROM auth.users WHERE email = '<email của bạn>');
+   ```
+
+3. Đăng xuất / đăng nhập lại rồi mở `/admin`. Các vai trò sau đó đổi được ngay trong `/admin/users`.
+
+Vai trò nằm ở `profiles.role` (`customer`, `staff`, `admin`). Người dùng không tự sửa được cột này (chỉ được cấp quyền UPDATE các cột tên, số điện thoại, địa chỉ, nhận tin).
+
+### Cách dữ liệu được bảo vệ
+
+- **RLS bật trên mọi bảng.** Khóa publishable (lộ ra trình duyệt được) chỉ đọc được hàng đang bán, profile và đơn của chính mình.
+- **Ghi đơn hàng chỉ qua hàm SQL** `place_order`, `change_order_status`, `set_payment_status`: chỉ khóa secret (server) gọi được. Hàm khoá dòng tồn kho, lấy giá từ database, kiểm tra bước chuyển trạng thái hợp lệ, cập nhật `stock` / `reserved` và ghi `inventory_transactions`, `order_events` trong cùng một transaction.
+- Tồn kho: đơn chờ xác nhận chỉ **giữ hàng** (`reserved`); xác nhận (đóng gói) mới **trừ kho** (`stock`); hủy / hoàn thì trả lại. Số còn bán = `stock - reserved`.
+- View `user_overview` (profile + email, trạng thái, số đơn, tổng chi) chỉ khóa secret đọc được.
+
 ## Kết nối Supabase
 
-Đã cấu hình kết nối tới Supabase cloud, **chưa dùng cho tính năng nào**: chưa có bảng, repositories vẫn đọc dữ liệu mẫu, form tài khoản chưa gọi Supabase Auth.
+1. Copy `sell_card_web/.env.example` thành `sell_card_web/.env.local` và điền (Supabase Dashboard > Project Settings > API Keys). `.env.local` không được commit.
 
-1. Copy `sell_card_web/.env.example` thành `sell_card_web/.env.local` và điền `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (Supabase Dashboard > Project Settings > API Keys). `.env.local` không được commit.
+   | Biến | Ghi chú |
+   | --- | --- |
+   | `NEXT_PUBLIC_SUPABASE_URL` | URL project |
+   | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | `sb_publishable_...`, được phép lộ ra trình duyệt |
+   | `SUPABASE_SECRET_KEY` | `sb_secret_...`, **chỉ server**, bỏ qua RLS. Không bao giờ đặt tiền tố `NEXT_PUBLIC_` |
+   | `NEXT_PUBLIC_SITE_URL` | URL web (dev: `http://localhost:3000`), dùng cho link trong email và chuyển hướng sau đăng nhập Google / Facebook |
+
 2. Khởi động lại `npm run dev` để Next đọc biến mới.
-3. Chưa có `.env.local` thì web vẫn chạy bằng dữ liệu mẫu; chỉ khi gọi `createClient()` mới báo lỗi thiếu cấu hình.
 
 | File | Dùng ở đâu |
 | --- | --- |
 | `lib/supabase/client.ts` | Client Component, hooks (ví dụ `hooks/use-auth.ts`) |
-| `lib/supabase/server.ts` | Repositories, Route Handler, Server Function. Có `import "server-only"`; gọi `cookies()` nên với Cache Components phần dùng nó phải nằm trong `<Suspense>` |
+| `lib/supabase/server.ts` | Dữ liệu theo người đang đăng nhập (RLS theo phiên). Gọi `cookies()` nên với Cache Components phần dùng nó phải nằm trong `<Suspense>` |
+| `lib/supabase/public.ts` | Danh mục công khai trong hàm `"use cache"`: không đọc cookie, quyền anon, kết quả cache dùng chung |
+| `lib/supabase/admin.ts` | Khóa secret: đặt đơn, trang quản trị. Chỉ dùng sau khi đã kiểm tra quyền (`lib/auth/session.ts`) |
+| `lib/supabase/database.types.ts` | Kiểu TypeScript của database, để supabase-js kiểm tra tên bảng / cột |
 | `lib/supabase/proxy.ts` + `src/proxy.ts` | Chạy trước mỗi request, đổi token hết hạn và ghi lại cookie. Không chặn trang nào |
 | `lib/supabase/config.ts` | Đọc biến môi trường, tên cookie phiên cố định `sb-sell-card-auth-token` cho cả client và server |
+| `lib/auth/session.ts` | Người đang đăng nhập + vai trò; `requireStaff()` chặn trang quản trị, `assertStaff()` / `assertAdmin()` chặn API quản trị |
 
-- Publishable key được phép lộ ra trình duyệt; dữ liệu được bảo vệ bằng RLS. Không đưa secret key (`sb_secret_...`) vào biến `NEXT_PUBLIC_*`.
+- Danh mục được cache theo tag `catalog` (`constants/cache.ts`). Thao tác làm đổi giá / tồn kho qua web (đặt đơn, đổi trạng thái đơn) tự làm mới cache. **Sửa dữ liệu trực tiếp trong Dashboard thì web thấy sau tối đa khoảng 1 giờ** (`cacheLife("hours")`) hoặc khi khởi động lại dev server. Hàng pre-order chuyển sang đã phát hành trong vòng khoảng 1 giờ sau 0h giờ Việt Nam.
+- `npm run build` cần `.env.local` và kết nối được Supabase, vì trang chủ / danh mục được prerender từ database.
 - `compose.yaml` để trống `SUPABASE_INTERNAL_URL`, nên server trong container gọi thẳng URL cloud. Muốn dùng Supabase local (Supabase CLI) thì đặt `SUPABASE_INTERNAL_URL=http://host.docker.internal:54321` trong file `.env` ở thư mục gốc repo rồi `docker compose up -d`.
 - Sửa `compose.yaml` xong phải chạy `docker compose up -d` để tạo lại container (dev server đang chạy sẽ dừng, chạy lại `docker compose exec web npm run dev`).
 
@@ -47,10 +94,13 @@ src/
 │   ├── (shop)/             #   route group cho phần shop (không hiện trên URL)
 │   │   ├── layout.tsx      #     gắn layouts/main-layout.tsx
 │   │   └── page.tsx        #     trang chủ "/"
-│   └── api/cards/          #   GET /api/cards, GET /api/cards/:id → gọi controller
+│   ├── (admin)/            #   route group trang quản trị (layout chặn người không phải nhân viên)
+│   ├── auth/               #   callback, confirm, signout của Supabase Auth
+│   └── api/                #   cards, orders (đặt đơn, tra cứu), admin/orders, admin/users → gọi controller
 ├── controllers/            # Nhận request HTTP, kiểm tra input (DTO), gọi service, trả response
-├── services/               # Nghiệp vụ của shop; lấy dữ liệu qua repository, trả về DTO
+├── services/               # Nghiệp vụ của shop; lấy dữ liệu qua repository, trả về DTO; kiểm quyền đọc dữ liệu quản trị
 ├── repositories/           # Tầng DUY NHẤT truy cập database (Supabase)
+│   └── mappers/            #   dòng database → model của app
 ├── models/                 # Kiểu dữ liệu đúng như trong database
 │   └── dto/                #   Dữ liệu vào/ra: query, body, response + hàm parse/chuyển đổi
 ├── constants/              # Hằng số dùng chung: game, tình trạng thẻ, đường dẫn...
@@ -58,9 +108,10 @@ src/
 │   ├── ui/                 #   component chung không có nghiệp vụ (badge, button...)
 │   └── card/               #   component theo tính năng (thẻ bài)
 ├── hooks/                  # React hooks cho Client Component (state, gọi API)
-├── layouts/                # Khung trang: header, footer... (main-layout, sau này admin-layout)
+├── layouts/                # Khung trang: main-layout (shop), admin-layout (quản trị)
 ├── lib/                    # Hàm tiện ích không thuộc tầng nào (format, validation...)
-│   └── supabase/           #   kết nối Supabase: config, client (trình duyệt), server, proxy
+│   ├── auth/               #   phiên đăng nhập phía server, chặn trang / API quản trị
+│   └── supabase/           #   kết nối Supabase: config, client (trình duyệt), server, public, admin, proxy, kiểu DB
 └── proxy.ts                # Proxy của Next.js 16 (tên cũ: middleware): làm mới phiên đăng nhập Supabase
 ```
 
@@ -98,48 +149,80 @@ Client Component           components ─► hooks ─► fetch /api/... (đi ti
 
 Đặt tên file: chữ thường, nối bằng gạch ngang (`card-item.tsx`, `use-debounce.ts`); file các tầng server có hậu tố theo tầng (`card.service.ts`, `card.repository.ts`).
 
-### Dữ liệu mẫu
+### Dữ liệu sản phẩm
 
-Supabase đã kết nối nhưng chưa có bảng nên `repositories/card.repository.ts` vẫn đọc dữ liệu mẫu trong bộ nhớ, để ở `repositories/sample-data/` (khoảng 135 sản phẩm):
+Dữ liệu mẫu nằm trong `sql/seed.sql`: 4 game, 34 set, 135 sản phẩm (88 thẻ lẻ, 15 slab, 18 hàng seal, 14 phụ kiện), 205 listing, lịch sử giá 6 tháng, 35 đơn mẫu (khách vãng lai, có lịch sử đơn và sổ kho khớp tồn kho). Giá và hình vẫn là dữ liệu mẫu.
 
-| File | Nội dung |
+| Bảng | Là gì trên web |
 | --- | --- |
-| `builders.ts` | Hàm dựng: ghi giá NM + tồn kho theo tình trạng + % đổi giá 6 tháng, giá các tình trạng khác và lịch sử giá được suy ra |
-| `pokemon.ts`, `one-piece.ts`, `yugioh.ts`, `mtg.ts` | Thẻ lẻ (EN/JP/CN), thẻ đã chấm điểm (PSA/BGS/CGC), hàng nguyên seal, pre-order của từng game |
-| `accessories.ts` | Phụ kiện dùng chung (sleeve, toploader, binder, playmat, deck box...) |
-| `index.ts` | Gộp tất cả thành `SAMPLE_CARDS` |
+| `products` | Một trang sản phẩm (`id` là slug trên URL, vd. `pkm-sv08-238`). Thẻ lẻ trỏ tới `cards`, hàng seal / phụ kiện trỏ tới `product_types` |
+| `listings` | Từng lựa chọn mua của sản phẩm: mỗi tình trạng (NM, LP...) của thẻ lẻ một dòng; slab, hàng seal, phụ kiện một dòng (`condition` NULL). Giữ giá, `stock`, `reserved` |
+| `price_history` | Giá theo tháng (biểu đồ giá, "giá biến động") |
+| `card_sets.release_date` | Sau hôm nay thì sản phẩm của set hiện là pre-order |
+| `product_types` | Thẻ lẻ / slab / loại hộp seal (Booster Box, ETB...) / nhóm phụ kiện (mã quyết định hình vẽ tạm) |
 
-Thêm sản phẩm: thêm một dòng vào file của game tương ứng, web tự hiện ở danh mục, bộ lọc, trang chủ và trang chi tiết. Khi có Supabase chỉ cần sửa `card.repository.ts` (dữ liệu mẫu chuyển thành `supabase/seed.sql`).
+Thêm sản phẩm: thêm dòng `products` + `listings` (và `cards` nếu là thẻ lẻ) trong SQL Editor hoặc Table Editor. Web thấy sau tối đa khoảng 1 giờ (cache danh mục), hoặc ngay khi khởi động lại dev server.
 
 ### Tài khoản (đăng nhập, đăng ký)
 
-Đã có giao diện `/login` (email + mật khẩu, số điện thoại + mã OTP, Google, Facebook), `/signup`, `/forgot-password` và nút "Đăng nhập" trên header. Form kiểm tra dữ liệu ngay trên trình duyệt, nhưng **chưa nối Supabase Auth**: bấm gửi thì form báo "chưa kết nối", không giả vờ thành công.
+Đã nối Supabase Auth (`hooks/use-auth.ts`, client trình duyệt):
 
-Khi có Supabase, chỉ cần sửa thân các hàm trong `hooks/use-auth.ts` (ghi chú trong file nói rõ hàm nào gọi API nào của `supabase.auth`); các form không phải đổi.
+| Đường dẫn | Làm gì |
+| --- | --- |
+| `/login` | Email + mật khẩu, số điện thoại + mã OTP, Google, Facebook. Có `?next=` để quay lại trang đang xem (chỉ nhận đường dẫn nội bộ) |
+| `/signup` | Gửi `full_name`, `phone`, `marketing_opt_in` vào `options.data`; trigger `handle_new_user` tạo profile (vai trò luôn `customer`) |
+| `/forgot-password` → `/reset-password` | Gửi email đặt lại mật khẩu, đặt mật khẩu mới |
+| `/auth/callback` | Supabase chuyển về sau đăng nhập Google / Facebook hoặc bấm link email (đổi `code` lấy phiên) |
+| `/auth/confirm` | Link email dạng `token_hash` (xác minh tài khoản, đặt lại mật khẩu), dùng khi đổi mẫu email như dưới |
+| `/auth/signout` | POST: đăng xuất |
+| `/account/orders` | Đơn của tài khoản đang đăng nhập |
+
+Header: đã đăng nhập thì nút tài khoản thành menu (Đơn của tôi, Tra cứu đơn, Trang quản trị nếu là nhân viên, Đăng xuất); nút "Quản trị" chỉ hiện với nhân viên. Hai phần này đọc cookie nên nằm trong `<Suspense>`, phần còn lại của trang vẫn prerender.
+
+**Cấu hình trong Supabase Dashboard** (Authentication):
+
+1. **URL Configuration**: Site URL = URL web (dev `http://localhost:3000`, chạy thật là domain). Redirect URLs thêm `http://localhost:3000/**` và `https://<domain>/**` (thử trên điện thoại qua LAN thì thêm `http://192.168.x.x:3000/**`).
+2. **Email Templates** (nên đổi; mẫu mặc định vẫn chạy nhưng link phải mở trên đúng trình duyệt đã gửi yêu cầu):
+   - Reset Password: `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=recovery&next=/reset-password`
+   - Confirm signup: `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=email&next=/`
+3. **Providers**: Email bật ("Confirm email" bật hay tắt đều được). Google / Facebook: bật, dán Client ID / Secret; callback URL khai bên Google / Facebook là `https://<project-ref>.supabase.co/auth/v1/callback`. Phone: bật và chọn nhà cung cấp SMS (Twilio, Vonage...), không thì người dùng thấy "chưa bật cách đăng nhập này".
+4. **SMTP riêng** trước khi chạy thật: email mặc định của Supabase chỉ gửi tới thành viên project và giới hạn rất ít email mỗi giờ.
+
+Chưa có: trang hồ sơ / sổ địa chỉ / đổi mật khẩu khi đang đăng nhập (tạm thời mở `/reset-password`), trang chi tiết đơn cho tài khoản ("Theo dõi đơn" mở trang tra cứu với mã đã điền sẵn).
 
 ### Đơn hàng
 
 Phía khách:
-- `/orders`: tra cứu đơn bằng mã đơn + số điện thoại người nhận (gọi `POST /api/orders/lookup`, chạy thật trên đơn mẫu; số điện thoại bị che, không hiện địa chỉ).
-- `/checkout/success?code=...`: trang đặt hàng thành công (mở bằng mã đơn nên không hiện thông tin người nhận). Xem thử: `/checkout/success?code=CV261210-034`.
-- Nút "Đặt hàng" ở `/checkout` gọi `placeOrder` trong `hooks/use-orders.ts`: **chưa nối server** nên vẫn báo lỗi. Khi có API thì form tự chuyển sang trang thành công và xoá giỏ.
-- "Đơn hàng của tôi" làm sau khi có đăng nhập thật.
+- `/checkout`: nút "Đặt hàng" gọi `POST /api/orders` (không cần đăng nhập; đã đăng nhập thì đơn gắn với tài khoản). Server lấy giá từ database, tính phí ship và bảo hiểm, gọi hàm `place_order` (giữ hàng trong cùng transaction). Giá trong giỏ đã cũ thì server từ chối, trả kèm giá mới, giỏ tự cập nhật để khách xem lại tổng tiền rồi đặt lại. Hết hàng / không đủ hàng / ngừng bán báo rõ tên sản phẩm.
+- `/checkout/success?code=...`: trang đặt hàng thành công (mở bằng mã đơn nên không hiện thông tin người nhận). Xem thử với đơn mẫu: `/checkout/success?code=CV261210-034`.
+- `/orders`: tra cứu đơn bằng mã đơn + số điện thoại người nhận (`POST /api/orders/lookup`; số điện thoại bị che, không hiện địa chỉ). Chưa giới hạn số lần thử: nên thêm trước khi chạy thật.
+- `/account/orders`: đơn của tài khoản đang đăng nhập.
 
 Phía shop:
 - `/admin/orders`: tab theo trạng thái (Chờ xác nhận → Đang đóng gói → Đang giao → Đã giao, Đã hủy, Hoàn trả); tìm theo mã đơn, tên, số điện thoại, mã vận đơn; lọc theo thanh toán và vận chuyển.
-- `/admin/orders/[mã]`: sản phẩm cần lấy (ghi rõ tình trạng / điểm grade), người nhận, thu hộ COD, mã vận đơn, lịch sử đơn và thao tác xử lý (chưa lưu: `hooks/use-admin-order-actions.ts`).
+- `/admin/orders/[mã]`: sản phẩm cần lấy (ghi rõ tình trạng / điểm grade), người nhận, thu hộ COD, mã vận đơn, lịch sử đơn và thao tác xử lý. Thao tác gọi `PATCH /api/admin/orders/[mã]` (đổi trạng thái) và `PATCH /api/admin/orders/[mã]/payment` (đã nhận tiền / đã hoàn tiền), lưu thật qua hàm SQL.
 - `/admin/orders/[mã]/packing-slip`: phiếu đóng gói để in.
-- 35 đơn mẫu trong `repositories/sample-data/orders.ts`. Số đơn và tổng chi của người dùng được tính từ các đơn này.
+
+| Bước | Tồn kho |
+| --- | --- |
+| Đặt đơn (Chờ xác nhận) | `reserved` += số lượng (giữ hàng, chưa trừ kho) |
+| Xác nhận → Đang đóng gói | `stock` -= số lượng, `reserved` -= số lượng, ghi `inventory_transactions` loại `sale` |
+| Đang đóng gói → Đang giao | Bắt buộc mã vận đơn |
+| Đang giao → Đã giao | Đơn COD tự chuyển "đã thanh toán" |
+| Hủy khi chờ xác nhận | `reserved` -= số lượng |
+| Hủy khi đóng gói / Hoàn trả | `stock` += số lượng, ghi loại `return` |
 
 ### Trang quản trị (`/admin`)
 
 - `/admin` chuyển tới `/admin/orders` (mục Đơn hàng ở trên).
 - `/admin/users`: quản lý người dùng. Có ô thống kê (bấm để lọc nhanh), tìm theo tên không dấu, email hoặc số điện thoại, lọc vai trò và trạng thái, sắp xếp, phân trang.
 - `/admin/users/[id]`: chi tiết người dùng (kèm danh sách đơn của người đó), có thao tác đổi vai trò, khóa / mở khóa, gửi email đặt lại mật khẩu.
+  - Đổi vai trò: chỉ quản trị. Không tự đổi vai trò của mình, không hạ quyền quản trị cuối cùng.
+  - Khóa / mở khóa: nhân viên và quản trị (dùng cơ chế ban của Supabase Auth). Không tự khóa mình, nhân viên không khóa được quản trị. Người bị khóa vẫn dùng được phiên đang mở tới khi token hết hạn (mặc định ≤ 1 giờ).
+  - Người dùng lấy từ view `user_overview`; đơn mẫu trong seed là khách vãng lai nên danh sách chỉ có các tài khoản bạn tạo.
 - Mở từ nút "Quản trị" trên header (màn từ 768px) hoặc link "Trang quản trị" ở chân trang.
 - Layout riêng `layouts/admin-layout.tsx`, route group `app/(admin)/`.
-- Người dùng là dữ liệu mẫu trong `repositories/sample-data/users.ts`.
-- Thao tác **chưa lưu vào database**: `hooks/use-admin-user-actions.ts` trả lỗi "chưa nối". Chưa có đăng nhập nên **ai cũng mở được trang này**. Trước khi chạy thật cần chặn `/admin` ở server, chỉ cho tài khoản nhân viên / quản trị, và kiểm tra lại quyền trong từng API.
+- **Chỉ nhân viên / quản trị vào được.** Chặn ở 3 lớp: layout quản trị gọi `requireStaff()` (chưa đăng nhập → trang đăng nhập rồi quay lại; không phải nhân viên → 404), các hàm đọc dữ liệu quản trị trong service tự gọi `requireStaff()` lần nữa, và mọi API `/api/admin/**` gọi `assertStaff()` / `assertAdmin()` (401 / 403). Nút "Quản trị" chỉ hiện với nhân viên, nhưng ẩn nút không thay được các lớp trên.
 
 ## Getting Started
 

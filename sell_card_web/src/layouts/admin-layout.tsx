@@ -4,11 +4,39 @@ import { Suspense, type ReactNode } from "react";
 import { AdminNav, AdminNavFallback } from "@/components/admin/admin-nav";
 import { ROUTES } from "@/constants/routes";
 import { SITE } from "@/constants/site";
+import { USER_ROLE_LABELS } from "@/constants/users";
+import { requireStaff, type SessionProfile } from "@/lib/auth/session";
 
 // Khung trang quản trị (/admin): header tối để không nhầm với trang của khách, không có footer shop.
 // Được dùng trong src/app/(admin)/layout.tsx.
+//
+// Chặn bằng requireStaff(): chưa đăng nhập -> trang đăng nhập (xong quay lại /admin); không phải nhân viên -> 404.
+// Đọc cookie phiên là dữ liệu theo request, nên phần kiểm tra nằm trong <Suspense> (Cache Components):
+// static shell chỉ có khung trống + "Đang kiểm tra quyền truy cập…", nội dung trang chỉ hiện khi đúng là nhân viên.
+// Layout không render lại khi chuyển trang trong /admin và không chặn được việc trang con chạy (xem
+// node_modules/next/dist/docs/app/guides/authentication.md, "Layouts and auth checks"), nên dữ liệu quản trị
+// vẫn phải tự kiểm tra quyền ở service / Route Handler (requireStaff, assertStaff).
 
 export function AdminLayout({ children }: { children: ReactNode }) {
+  return (
+    <Suspense
+      fallback={
+        <AdminFrame staff={null}>
+          <p className="px-4 py-10 font-mono text-sm text-mute sm:px-6">Đang kiểm tra quyền truy cập…</p>
+        </AdminFrame>
+      }
+    >
+      <StaffOnly>{children}</StaffOnly>
+    </Suspense>
+  );
+}
+
+async function StaffOnly({ children }: { children: ReactNode }) {
+  const staff = await requireStaff();
+  return <AdminFrame staff={staff}>{children}</AdminFrame>;
+}
+
+function AdminFrame({ staff, children }: { staff: SessionProfile | null; children: ReactNode }) {
   return (
     <div className="flex flex-1 flex-col">
       <a
@@ -44,20 +72,32 @@ export function AdminLayout({ children }: { children: ReactNode }) {
           >
             Về cửa hàng
           </Link>
+          {staff && <StaffSignOut staff={staff} />}
         </div>
       </header>
-
-      <p className="frame flex items-start gap-2 border-b border-rule px-4 py-2 text-sm print:hidden sm:px-6">
-        <span aria-hidden="true" className="tick mt-1.5" />
-        <span>
-          Bản giao diện: chưa có đăng nhập nên ai cũng mở được trang quản trị, các thao tác chưa lưu vào database. Đơn hàng
-          và người dùng là dữ liệu mẫu.
-        </span>
-      </p>
 
       <main id="main" tabIndex={-1} className="frame flex flex-1 flex-col focus:outline-none print:border-0">
         {children}
       </main>
     </div>
+  );
+}
+
+/** Ai đang đăng nhập + nút đăng xuất. Màn hình nhỏ thì ẩn (header chật); đăng xuất từ menu tài khoản của shop. */
+function StaffSignOut({ staff }: { staff: SessionProfile }) {
+  return (
+    <form action={ROUTES.authSignOut} method="post" className="hidden items-stretch border-l border-[#333] md:flex">
+      <span className="hidden max-w-[14rem] items-center gap-1.5 truncate pl-5 font-mono text-xs text-[#bdbdbd] xl:flex">
+        <span className="truncate">{staff.fullName ?? staff.email ?? "Nhân viên"}</span>
+        <span aria-hidden="true">·</span>
+        <span className="flex-none">{USER_ROLE_LABELS[staff.role]}</span>
+      </span>
+      <button
+        type="submit"
+        className="flex items-center px-3 font-mono text-sm whitespace-nowrap hover:bg-white/10 focus-visible:-outline-offset-2 sm:px-5"
+      >
+        Đăng xuất
+      </button>
+    </form>
   );
 }

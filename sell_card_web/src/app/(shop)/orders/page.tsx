@@ -9,7 +9,7 @@ export const metadata: Metadata = {
   description: "Xem tình trạng đơn, mã vận đơn và lịch sử giao hàng bằng mã đơn và số điện thoại.",
 };
 
-// Tra cứu đơn: không cần đăng nhập. Trang "Đơn hàng của tôi" (cần đăng nhập) sẽ làm khi có Supabase Auth.
+// Tra cứu đơn: không cần đăng nhập. Đơn của tài khoản đang đăng nhập xem ở ROUTES.accountOrders (/account/orders).
 export default function OrderLookupPage() {
   return (
     <>

@@ -1,30 +1,43 @@
 -- =====================================================================
---  DỮ LIỆU MẪU CHO tcg_shop_schema.sql
+--  DỮ LIỆU MẪU CHO tcg_shop_schema.sql (schema v2)
 --
 --  Cách chạy: chạy tcg_shop_schema.sql trước, rồi dán CẢ file này vào
 --  Supabase Dashboard > SQL Editor > Run. Chỉ chạy 1 lần trên database mới:
---  nếu đã có dữ liệu, file dừng ngay và không ghi gì.
+--  nếu bảng games đã có dữ liệu, file dừng ngay và không ghi gì.
 --  Chạy bằng SQL Editor (role postgres) nên không bị RLS chặn.
+--  Cuối file có khối tự kiểm (số dòng từng bảng, tồn kho = tổng lịch sử kho...):
+--  sai ở đâu thì báo lỗi và cả file không ghi gì.
 --
---  Tên thẻ, số thứ tự, giá, tồn kho, số chứng nhận, ngày phát hành là dữ liệu mẫu,
---  lấy theo dữ liệu mẫu của app (sell_card_web/src/repositories/sample-data).
---  Khách đặt đơn là người tự đặt tên; số điện thoại dạng 0900xxxxxx.
+--  Nội dung = dữ liệu mẫu trước đây viết bằng TypeScript trong app
+--  (sell_card_web/src/repositories/sample-data), sinh tự động để web hiện y như cũ:
+--  giá từng tình trạng, lịch sử giá 6 tháng, 35 đơn hàng mẫu 12/11 – 10/12/2026 kèm lịch sử đơn.
+--  Tên thẻ, số thứ tự, giá, tồn kho, số chứng nhận, ngày phát hành là dữ liệu mẫu.
+--  Khách đặt đơn là người tự đặt tên; email dùng tên miền example.com; số điện thoại dạng 0900xxxxxx.
 --
---  File KHÔNG tạo tài khoản (không để mật khẩu trong repo). Tạo tài khoản test:
+--  File KHÔNG tạo tài khoản (tài khoản nằm trong auth.users, và không để mật khẩu trong repo),
+--  nên mọi đơn mẫu có user_id NULL như khách vãng lai, thông tin người nhận giữ nguyên.
+--  Tạo tài khoản test:
 --    1. Dashboard > Authentication > Users > Add user > Create new user
 --       (tick "Auto Confirm User"). Trigger tự tạo dòng trong profiles.
---    2. Nâng quyền:
---         UPDATE public.profiles SET role = 'ADMIN'
+--    2. Nâng quyền quản trị:
+--         UPDATE public.profiles SET role = 'admin'
 --         WHERE id = (SELECT id FROM auth.users WHERE email = '<email>');
---    3. (Tuỳ chọn) Gắn vài đơn mẫu vào tài khoản khách để thử trang "Đơn của tôi":
+--    3. (Tuỳ chọn) Gắn vài đơn mẫu vào tài khoản khách để thử trang "Đơn của tôi",
+--       vd. 3 đơn của khách mẫu Hoàng Đức Thịnh (2 đã giao, 1 đang đóng gói):
 --         UPDATE public.orders SET user_id = (SELECT id FROM auth.users WHERE email = '<email>')
---         WHERE order_code IN ('DH0001', 'DH0003', 'DH0005');
+--         WHERE order_code IN ('CV261114-002', 'CV261202-019', 'CV261209-029');
 --
---  Quy ước tồn kho dùng trong file:
---    * products.stock = tổng inventory_transactions của sản phẩm đó (tính lại ở cuối file)
---    * Đơn PENDING chỉ giữ hàng (products.reserved), chưa trừ kho
---    * Đơn PAID / SHIPPING / COMPLETED đã trừ kho (dòng SALE)
---    * Đơn CANCELLED không trừ kho; đơn REFUNDED có SALE rồi RETURN trả lại kho
+--  Quy ước tồn kho (giống các hàm place_order / change_order_status trong schema):
+--    * listings.stock = tổng inventory_transactions của listing đó.
+--    * Đơn pending chỉ giữ hàng (listings.reserved), chưa trừ kho. Listing đang được giữ có
+--      stock = tồn mẫu + reserved, nên số còn bán (stock - reserved) vẫn bằng tồn mẫu.
+--    * Đơn đã qua bước đóng gói (packing / shipping / delivered / returned) có dòng sale
+--      lúc shop xác nhận; đơn returned có thêm dòng return lúc hàng hoàn về.
+--    * Đơn cancelled (hủy khi còn pending) không đổi kho.
+--    * Mỗi listing 1 dòng purchase nhập đầu kỳ lúc tạo sản phẩm (sản phẩm có đơn trước ngày tạo
+--      thì nhập 9:00 ngày hôm trước đơn đầu tiên); giá vốn mẫu = 70% giá bán, làm tròn nghìn.
+--    * Listing hết hàng mà đơn duy nhất bị hoàn: nhập đủ để bán, rồi 1 dòng adjustment kiểm kho
+--      đưa tồn về 0 (tồn không lúc nào âm).
 -- =====================================================================
 
 BEGIN;
@@ -40,297 +53,1313 @@ END $$;
 -- 1. GAME, SET, LÁ BÀI
 -- ---------------------------------------------------------------------
 
--- slug khớp GAME_CODES trong sell_card_web/src/constants/games.ts.
--- "Phụ kiện" không phải game: schema bắt buộc products.set_id, nên phụ kiện
--- dùng chung game + set riêng (theo mẹo ghi ở bảng card_sets).
+-- slug = GameCode, name = GAME_LABELS (sell_card_web/src/constants/games.ts).
+-- Phụ kiện không thuộc game nào (products.set_id NULL), nên không có game "phụ kiện".
 INSERT INTO games (name, slug) VALUES
     ('Pokémon',              'pokemon'),
     ('One Piece',            'one-piece'),
     ('Yu-Gi-Oh!',            'yugioh'),
-    ('Magic: The Gathering', 'mtg'),
-    ('Phụ kiện',             'accessories');
+    ('Magic: The Gathering', 'mtg');
 
--- Mã set trong file này không trùng giữa các game, nên các lệnh sau tìm set chỉ bằng code.
-INSERT INTO card_sets (game_id, name, code, release_date)
-SELECT g.id, v.name, v.code, v.release_date::date
-FROM (VALUES
-    ('pokemon',     'Surging Sparks',                              'SV08', '2024-11-08'),
-    ('pokemon',     'Prismatic Evolutions',                        'PRE',  '2025-01-17'),
-    ('pokemon',     '151',                                         'MEW',  '2023-09-22'),
-    ('pokemon',     'Obsidian Flames',                             'OBF',  '2023-08-11'),
-    ('pokemon',     'Evolving Skies',                              'EVS',  '2021-08-27'),
-    ('pokemon',     'Base Set',                                    'BS',   '1999-01-09'),
-    ('pokemon',     'Pokémon Card 151 (JP)',                       'SV2a', '2023-06-16'),
-    ('one-piece',   'Romance Dawn',                                'OP01', '2022-12-02'),
-    ('one-piece',   'Awakening of the New Era',                    'OP05', NULL),
-    ('yugioh',      'Legend of Blue Eyes White Dragon',            'LOB',  '2002-03-08'),
-    ('yugioh',      'Metal Raiders',                               'MRD',  '2002-06-26'),
-    ('yugioh',      '25th Anniversary Rarity Collection',          'RA01', NULL),
-    ('mtg',         'The Lord of the Rings: Tales of Middle-earth','LTR',  '2023-06-23'),
-    ('mtg',         'Modern Horizons 2',                           'MH2',  '2021-06-18'),
-    ('mtg',         'Bloomburrow',                                 'BLB',  '2024-08-02'),
-    ('accessories', 'Phụ kiện chung',                              'ACC',  NULL)
-) AS v(game_slug, name, code, release_date)
-JOIN games g ON g.slug = v.game_slug;
-
-INSERT INTO cards (set_id, card_number, name, rarity, card_type)
-SELECT s.id, v.card_number, v.name, v.rarity, v.card_type
+-- Thêm theo thứ tự set trong bộ lọc của app (id SERIAL tăng dần theo thứ tự này).
+-- release_date chỉ ghi cho set đang pre-order (STT 2026-12-19): app coi hàng của set
+-- có release_date sau hôm nay là pre-order. Các set khác chưa có ngày phát hành (NULL).
+INSERT INTO card_sets (game_id, code, name, release_date)
+SELECT (SELECT id FROM games WHERE slug = v.game), v.code, v.name, v.release_date::date
 FROM (VALUES
     -- Pokémon
-    ('SV08', '238/191',    'Pikachu ex',                  'Special Illustration Rare',  'Pokémon'),
-    ('SV08', '239/191',    'Latias ex',                   'Special Illustration Rare',  'Pokémon'),
-    ('SV08', '076/191',    'Milotic',                     'Uncommon',                   'Pokémon'),
-    ('PRE',  '161/131',    'Umbreon ex',                  'Special Illustration Rare',  'Pokémon'),
-    ('PRE',  '074/131',    'Eevee',                       'Common',                     'Pokémon'),
-    ('MEW',  '199/165',    'Charizard ex',                'Special Illustration Rare',  'Pokémon'),
-    ('MEW',  '205/165',    'Mew ex',                      'Hyper Rare',                 'Pokémon'),
-    ('MEW',  '203/165',    'Erika''s Invitation',         'Special Illustration Rare',  'Trainer'),
-    ('MEW',  '025/165',    'Pikachu',                     'Common',                     'Pokémon'),
-    ('OBF',  '223/197',    'Charizard ex',                'Special Illustration Rare',  'Pokémon'),
-    ('EVS',  '215/203',    'Umbreon VMAX',                'Alternate Art',              'Pokémon'),
-    ('EVS',  '218/203',    'Rayquaza VMAX',               'Alternate Art',              'Pokémon'),
-    ('BS',   '4/102',      'Charizard',                   'Holo Rare',                  'Pokémon'),
-    ('BS',   '2/102',      'Blastoise',                   'Holo Rare',                  'Pokémon'),
-    ('SV2a', '201/165',    'Charizard ex',                'Special Illustration Rare',  'Pokémon'),
+    ('pokemon',   'SV08', 'Surging Sparks',                               NULL),
+    ('pokemon',   'SV8',  'Super Electric Breaker',                       NULL),
+    ('pokemon',   'OBF',  'Obsidian Flames',                              NULL),
+    ('pokemon',   'EVS',  'Evolving Skies',                               NULL),
+    ('pokemon',   'PRE',  'Prismatic Evolutions',                         NULL),
+    ('pokemon',   'STT',  'Stellar Tides',                                '2026-12-19'),
+    ('pokemon',   'MEW',  '151',                                          NULL),
+    ('pokemon',   'PAF',  'Paldean Fates',                                NULL),
+    ('pokemon',   'TWM',  'Twilight Masquerade',                          NULL),
+    ('pokemon',   'BS',   'Base Set',                                     NULL),
+    ('pokemon',   'SV2a', 'Pokémon Card 151',                             NULL),
+    ('pokemon',   'SV8a', 'Terastal Festival ex',                         NULL),
+    ('pokemon',   'S6a',  'Eevee Heroes',                                 NULL),
     -- One Piece
-    ('OP01', 'OP01-001',   'Roronoa Zoro',                'Leader',                     'Leader'),
-    ('OP01', 'OP01-120',   'Shanks',                      'Secret Rare',                'Character'),
-    ('OP01', 'OP01-047',   'Trafalgar Law',               'Super Rare',                 'Character'),
-    ('OP01', 'OP01-016',   'Nami',                        'Rare',                       'Character'),
-    ('OP05', 'OP05-119',   'Monkey.D.Luffy',              'Secret Rare',                'Character'),
+    ('one-piece', 'OP01', 'Romance Dawn',                                 NULL),
+    ('one-piece', 'OP05', 'Awakening of the New Era',                     NULL),
+    ('one-piece', 'OP06', 'Wings of the Captain',                         NULL),
+    ('one-piece', 'OP07', '500 Years in the Future',                      NULL),
+    ('one-piece', 'OP09', 'Emperors in the New World',                    NULL),
+    ('one-piece', 'ST01', 'Straw Hat Crew',                               NULL),
     -- Yu-Gi-Oh!
-    ('LOB',  'LOB-001',    'Blue-Eyes White Dragon',      'Ultra Rare',                 'Monster'),
-    ('LOB',  'LOB-070',    'Red-Eyes B. Dragon',          'Ultra Rare',                 'Monster'),
-    ('LOB',  'LOB-119',    'Pot of Greed',                'Rare',                       'Spell'),
-    ('MRD',  'MRD-138',    'Mirror Force',                'Ultra Rare',                 'Trap'),
-    ('RA01', 'RA01-EN008', 'Ash Blossom & Joyous Spring', 'Quarter Century Secret Rare','Monster'),
+    ('yugioh',    'LOB',  'Legend of Blue Eyes White Dragon',             NULL),
+    ('yugioh',    'MRD',  'Metal Raiders',                                NULL),
+    ('yugioh',    'MACR', 'Maximum Crisis',                               NULL),
+    ('yugioh',    'RA01', '25th Anniversary Rarity Collection',           NULL),
+    ('yugioh',    'QCCU', 'Quarter Century Chronicle side:Unity',         NULL),
+    ('yugioh',    'RA02', '25th Anniversary Rarity Collection II',        NULL),
     -- Magic: The Gathering
-    ('LTR',  '246',        'The One Ring',                'Mythic Rare',                'Artifact'),
-    ('LTR',  '103',        'Orcish Bowmasters',           'Rare',                       'Creature'),
-    ('MH2',  '138',        'Ragavan, Nimble Pilferer',    'Mythic Rare',                'Creature'),
-    ('MH2',  '267',        'Counterspell',                'Uncommon',                   'Instant')
-) AS v(set_code, card_number, name, rarity, card_type)
-JOIN card_sets s ON s.code = v.set_code;
+    ('mtg',       'M10',  'Magic 2010',                                   NULL),
+    ('mtg',       'DMU',  'Dominaria United',                             NULL),
+    ('mtg',       'LTR',  'The Lord of the Rings: Tales of Middle-earth', NULL),
+    ('mtg',       'MH2',  'Modern Horizons 2',                            NULL),
+    ('mtg',       'MH3',  'Modern Horizons 3',                            NULL),
+    ('mtg',       'NEO',  'Kamigawa: Neon Dynasty',                       NULL),
+    ('mtg',       'STA',  'Strixhaven Mystical Archive',                  NULL),
+    ('mtg',       'C21',  'Commander 2021',                               NULL),
+    ('mtg',       'BLB',  'Bloomburrow',                                  NULL)
+) AS v(game, code, name, release_date);
 
--- ---------------------------------------------------------------------
--- 2. LOẠI SẢN PHẨM & SẢN PHẨM
--- ---------------------------------------------------------------------
-
-INSERT INTO product_types (code, name, requires_card, can_contain, sort_order) VALUES
-    ('SINGLE',    'Thẻ lẻ',            TRUE,  FALSE, 1),
-    ('GRADED',    'Thẻ đã chấm điểm',  TRUE,  FALSE, 2),
-    ('PACK',      'Booster Pack',      FALSE, FALSE, 3),
-    ('BOX',       'Booster Box',       FALSE, TRUE,  4),
-    ('ETB',       'Elite Trainer Box', FALSE, TRUE,  5),
-    ('ACCESSORY', 'Phụ kiện',          FALSE, FALSE, 6);
-
--- stock ở các lệnh dưới = số nhập ban đầu; phần 3 ghi lịch sử kho rồi tính lại stock.
-
--- Thẻ lẻ (grade NULL) và thẻ đã chấm điểm (có grade, condition NULL).
--- Tên tự ghép kiểu nhãn: "Pikachu ex · SV08 238/191 · NM", "Umbreon VMAX · EVS 215/203 · PSA 10".
-INSERT INTO products (set_id, card_id, type_id, sku, name, description, language, condition, is_foil, grade, price, stock)
-SELECT c.set_id, c.id, t.id, v.sku,
-       concat_ws(' · ', c.name, s.code || ' ' || c.card_number, COALESCE(v.grade, v.cond), NULLIF(v.lang, 'EN')),
-       v.description, v.lang, v.cond::card_condition, v.is_foil, v.grade, v.price, v.stock
+-- Mỗi (set, số thứ tự, độ hiếm) một lá. Các bản in khác ngôn ngữ / slab của cùng lá dùng chung dòng này.
+INSERT INTO cards (set_id, card_number, rarity, name)
+SELECT (SELECT s.id FROM card_sets s JOIN games g ON g.id = s.game_id WHERE g.slug = v.game AND s.code = v.set_code),
+       v.card_number, v.rarity, v.name
 FROM (VALUES
     -- Pokémon
-    ('SV08', '238/191',    'PKM-SV08-238-NM',     'EN', 'NM', TRUE,  NULL,     3500000,  2, NULL),
-    ('SV08', '238/191',    'PKM-SV08-238-LP',     'EN', 'LP', TRUE,  NULL,     2900000,  1, NULL),
-    ('SV08', '239/191',    'PKM-SV08-239-NM',     'EN', 'NM', TRUE,  NULL,     1350000,  2, NULL),
-    ('SV08', '076/191',    'PKM-SV08-076-NM',     'EN', 'NM', FALSE, NULL,       12000, 18, NULL),
-    ('SV08', '076/191',    'PKM-SV08-076-LP',     'EN', 'LP', FALSE, NULL,        9000,  6, NULL),
-    ('PRE',  '161/131',    'PKM-PRE-161-NM',      'EN', 'NM', TRUE,  NULL,    24500000,  1, NULL),
-    ('PRE',  '074/131',    'PKM-PRE-074-NM',      'EN', 'NM', FALSE, NULL,       18000, 30, NULL),
-    ('PRE',  '074/131',    'PKM-PRE-074-LP',      'EN', 'LP', FALSE, NULL,       14000, 12, NULL),
-    ('MEW',  '199/165',    'PKM-MEW-199-NM',      'EN', 'NM', TRUE,  NULL,     3300000,  2, NULL),
-    ('MEW',  '199/165',    'PKM-MEW-199-LP',      'EN', 'LP', TRUE,  NULL,     2800000,  1, NULL),
-    ('MEW',  '205/165',    'PKM-MEW-205-NM',      'EN', 'NM', TRUE,  NULL,     1150000,  3, NULL),
-    ('MEW',  '203/165',    'PKM-MEW-203-NM',      'EN', 'NM', TRUE,  NULL,     2100000,  1, NULL),
-    ('MEW',  '025/165',    'PKM-MEW-025-NM',      'EN', 'NM', FALSE, NULL,       15000, 24, NULL),
-    ('OBF',  '223/197',    'PKM-OBF-223-NM',      'EN', 'NM', TRUE,  NULL,     4200000,  1, NULL),
-    ('OBF',  '223/197',    'PKM-OBF-223-LP',      'EN', 'LP', TRUE,  NULL,     3600000,  2, NULL),
-    ('EVS',  '215/203',    'PKM-EVS-215-NM',      'EN', 'NM', TRUE,  NULL,    42000000,  1, NULL),
-    ('EVS',  '218/203',    'PKM-EVS-218-LP',      'EN', 'LP', TRUE,  NULL,    21500000,  1, NULL),
-    ('BS',   '2/102',      'PKM-BS-002-LP',       'EN', 'LP', TRUE,  NULL,     3600000,  1, NULL),
-    ('BS',   '2/102',      'PKM-BS-002-MP',       'EN', 'MP', TRUE,  NULL,     2900000,  2, NULL),
-    ('SV2a', '201/165',    'PKM-SV2A-201-NM-JP',  'JP', 'NM', TRUE,  NULL,     2300000,  2, NULL),
-    ('EVS',  '215/203',    'PKM-EVS-215-PSA10',   'EN', NULL, TRUE,  'PSA 10', 92000000,  1, 'PSA · số chứng nhận 90157724'),
-    ('BS',   '4/102',      'PKM-BS-004-PSA8',     'EN', NULL, TRUE,  'PSA 8',  33000000,  1, 'PSA · số chứng nhận 61048832'),
+    ('pokemon',   'SV08', '238/191',    'Special Illustration Rare',   'Pikachu ex'),
+    ('pokemon',   'SV8',  '132/106',    'Special Illustration Rare',   'Pikachu ex'),
+    ('pokemon',   'OBF',  '223/197',    'Special Illustration Rare',   'Charizard ex'),
+    ('pokemon',   'EVS',  '215/203',    'Alternate Art',               'Umbreon VMAX'),
+    ('pokemon',   'SV08', '239/191',    'Special Illustration Rare',   'Latias ex'),
+    ('pokemon',   'SV08', '242/191',    'Special Illustration Rare',   'Alolan Exeggutor ex'),
+    ('pokemon',   'SV08', '247/191',    'Hyper Rare',                  'Pikachu ex'),
+    ('pokemon',   'SV08', '057/191',    'Double Rare',                 'Pikachu ex'),
+    ('pokemon',   'SV08', '076/191',    'Uncommon',                    'Milotic'),
+    ('pokemon',   'PRE',  '161/131',    'Special Illustration Rare',   'Umbreon ex'),
+    ('pokemon',   'PRE',  '156/131',    'Special Illustration Rare',   'Sylveon ex'),
+    ('pokemon',   'PRE',  '155/131',    'Special Illustration Rare',   'Espeon ex'),
+    ('pokemon',   'PRE',  '144/131',    'Special Illustration Rare',   'Leafeon ex'),
+    ('pokemon',   'PRE',  '167/131',    'Special Illustration Rare',   'Eevee ex'),
+    ('pokemon',   'PRE',  '074/131',    'Common',                      'Eevee'),
+    ('pokemon',   'MEW',  '199/165',    'Special Illustration Rare',   'Charizard ex'),
+    ('pokemon',   'MEW',  '205/165',    'Hyper Rare',                  'Mew ex'),
+    ('pokemon',   'MEW',  '201/165',    'Special Illustration Rare',   'Alakazam ex'),
+    ('pokemon',   'MEW',  '198/165',    'Special Illustration Rare',   'Venusaur ex'),
+    ('pokemon',   'MEW',  '200/165',    'Special Illustration Rare',   'Blastoise ex'),
+    ('pokemon',   'MEW',  '203/165',    'Special Illustration Rare',   'Erika''s Invitation'),
+    ('pokemon',   'MEW',  '166/165',    'Illustration Rare',           'Bulbasaur'),
+    ('pokemon',   'MEW',  '150/165',    'Rare',                        'Mewtwo'),
+    ('pokemon',   'MEW',  '025/165',    'Common',                      'Pikachu'),
+    ('pokemon',   'MEW',  '143/165',    'Uncommon',                    'Snorlax'),
+    ('pokemon',   'PAF',  '234/091',    'Special Illustration Rare',   'Charizard ex'),
+    ('pokemon',   'PAF',  '232/091',    'Special Illustration Rare',   'Mew ex'),
+    ('pokemon',   'PAF',  '131/091',    'Shiny Rare',                  'Pikachu'),
+    ('pokemon',   'TWM',  '214/167',    'Special Illustration Rare',   'Greninja ex'),
+    ('pokemon',   'TWM',  '216/167',    'Special Illustration Rare',   'Bloodmoon Ursaluna ex'),
+    ('pokemon',   'EVS',  '218/203',    'Alternate Art',               'Rayquaza VMAX'),
+    ('pokemon',   'EVS',  '212/203',    'Alternate Art',               'Sylveon VMAX'),
+    ('pokemon',   'EVS',  '209/203',    'Alternate Art',               'Glaceon VMAX'),
+    ('pokemon',   'EVS',  '192/203',    'Alternate Art',               'Dragonite V'),
+    ('pokemon',   'BS',   '2/102',      'Holo Rare',                   'Blastoise'),
+    ('pokemon',   'BS',   '58/102',     'Common',                      'Pikachu'),
+    ('pokemon',   'SV2a', '201/165',    'Special Illustration Rare',   'Charizard ex'),
+    ('pokemon',   'SV8a', '217/187',    'Special Illustration Rare',   'Umbreon ex'),
+    ('pokemon',   'S6a',  '095/069',    'Alternate Art',               'Umbreon VMAX'),
+    ('pokemon',   'BS',   '4/102',      'Holo Rare',                   'Charizard'),
     -- One Piece
-    ('OP01', 'OP01-001',   'OP-OP01-001-NM',      'EN', 'NM', FALSE, NULL,       60000,  8, NULL),
-    ('OP01', 'OP01-120',   'OP-OP01-120-NM',      'EN', 'NM', TRUE,  NULL,     2100000,  1, NULL),
-    ('OP01', 'OP01-047',   'OP-OP01-047-NM',      'EN', 'NM', TRUE,  NULL,      190000,  3, NULL),
-    ('OP01', 'OP01-016',   'OP-OP01-016-NM',      'EN', 'NM', FALSE, NULL,       35000, 10, NULL),
-    ('OP05', 'OP05-119',   'OP-OP05-119-NM',      'EN', 'NM', TRUE,  NULL,     6600000,  1, NULL),
-    ('OP05', 'OP05-119',   'OP-OP05-119-NM-JP',   'JP', 'NM', TRUE,  NULL,     5300000,  2, NULL),
+    ('one-piece', 'OP01', 'OP01-024',   'Super Rare',                  'Monkey.D.Luffy'),
+    ('one-piece', 'OP01', 'OP01-025',   'Super Rare',                  'Roronoa Zoro'),
+    ('one-piece', 'OP01', 'OP01-120',   'Secret Rare',                 'Shanks'),
+    ('one-piece', 'OP01', 'OP01-001',   'Leader',                      'Roronoa Zoro'),
+    ('one-piece', 'OP01', 'OP01-047',   'Super Rare',                  'Trafalgar Law'),
+    ('one-piece', 'OP01', 'OP01-016',   'Rare',                        'Nami'),
+    ('one-piece', 'OP01', 'OP01-094',   'Super Rare',                  'Kaido'),
+    ('one-piece', 'OP01', 'OP01-121',   'Secret Rare',                 'Yamato'),
+    ('one-piece', 'OP01', 'OP01-004',   'Uncommon',                    'Usopp'),
+    ('one-piece', 'OP01', 'OP01-015',   'Common',                      'Tony Tony.Chopper'),
+    ('one-piece', 'OP05', 'OP05-119',   'Secret Rare',                 'Monkey.D.Luffy'),
+    ('one-piece', 'OP05', 'OP05-060',   'Leader',                      'Monkey.D.Luffy'),
+    ('one-piece', 'OP06', 'OP06-118',   'Secret Rare',                 'Roronoa Zoro'),
+    ('one-piece', 'OP06', 'OP06-022',   'Leader',                      'Yamato'),
+    ('one-piece', 'OP07', 'OP07-051',   'Super Rare',                  'Boa Hancock'),
+    ('one-piece', 'OP09', 'OP09-001',   'Leader',                      'Shanks'),
+    ('one-piece', 'OP09', 'OP09-118',   'Secret Rare',                 'Gol.D.Roger'),
     -- Yu-Gi-Oh!
-    ('LOB',  'LOB-070',    'YGO-LOB-070-LP',      'EN', 'LP', TRUE,  NULL,     1700000,  1, NULL),
-    ('LOB',  'LOB-070',    'YGO-LOB-070-MP',      'EN', 'MP', TRUE,  NULL,     1400000,  2, NULL),
-    ('LOB',  'LOB-119',    'YGO-LOB-119-LP',      'EN', 'LP', FALSE, NULL,      160000,  3, NULL),
-    ('MRD',  'MRD-138',    'YGO-MRD-138-LP',      'EN', 'LP', TRUE,  NULL,      650000,  1, NULL),
-    ('MRD',  'MRD-138',    'YGO-MRD-138-MP',      'EN', 'MP', TRUE,  NULL,      520000,  3, NULL),
-    ('RA01', 'RA01-EN008', 'YGO-RA01-008-NM',     'EN', 'NM', TRUE,  NULL,     1250000,  1, NULL),
-    ('LOB',  'LOB-001',    'YGO-LOB-001-PSA7',    'EN', NULL, TRUE,  'PSA 7',  18000000,  1, '1st Edition · PSA · số chứng nhận 55018273'),
+    ('yugioh',    'LOB',  'LOB-005',    'Ultra Rare',                  'Dark Magician'),
+    ('yugioh',    'LOB',  'LOB-001',    'Ultra Rare',                  'Blue-Eyes White Dragon'),
+    ('yugioh',    'LOB',  'LOB-070',    'Ultra Rare',                  'Red-Eyes B. Dragon'),
+    ('yugioh',    'LOB',  'LOB-124',    'Ultra Rare',                  'Exodia the Forbidden One'),
+    ('yugioh',    'LOB',  'LOB-006',    'Ultra Rare',                  'Gaia The Fierce Knight'),
+    ('yugioh',    'LOB',  'LOB-119',    'Rare',                        'Pot of Greed'),
+    ('yugioh',    'LOB',  'LOB-118',    'Ultra Rare',                  'Monster Reborn'),
+    ('yugioh',    'MRD',  'MRD-138',    'Ultra Rare',                  'Mirror Force'),
+    ('yugioh',    'MACR', 'MACR-EN036', 'Secret Rare',                 'Ash Blossom & Joyous Spring'),
+    ('yugioh',    'RA01', 'RA01-EN008', 'Quarter Century Secret Rare', 'Ash Blossom & Joyous Spring'),
+    ('yugioh',    'RA01', 'RA01-EN008', 'Super Rare',                  'Ash Blossom & Joyous Spring'),
+    ('yugioh',    'RA01', 'RA01-EN054', 'Platinum Secret Rare',        'Accesscode Talker'),
+    ('yugioh',    'QCCU', 'QCCU-JP001', 'Quarter Century Secret Rare', 'Blue-Eyes White Dragon'),
+    ('yugioh',    'QCCU', 'QCCU-JP005', 'Quarter Century Secret Rare', 'Dark Magician Girl'),
     -- Magic: The Gathering
-    ('LTR',  '246',        'MTG-LTR-246-NM',      'EN', 'NM', FALSE, NULL,     1750000,  2, NULL),
-    ('LTR',  '246',        'MTG-LTR-246-LP',      'EN', 'LP', FALSE, NULL,     1500000,  1, NULL),
-    ('LTR',  '103',        'MTG-LTR-103-NM',      'EN', 'NM', FALSE, NULL,      720000,  3, NULL),
-    ('MH2',  '138',        'MTG-MH2-138-NM',      'EN', 'NM', FALSE, NULL,     1400000,  1, NULL),
-    ('MH2',  '267',        'MTG-MH2-267-NM',      'EN', 'NM', FALSE, NULL,       22000, 14, NULL),
-    ('MH2',  '138',        'MTG-MH2-138-PSA10',   'EN', NULL, FALSE, 'PSA 10',  4600000,  1, 'PSA · số chứng nhận 79032255')
-) AS v(set_code, card_number, sku, lang, cond, is_foil, grade, price, stock, description)
-JOIN card_sets     s ON s.code = v.set_code
-JOIN cards         c ON c.set_id = s.id AND c.card_number = v.card_number
-JOIN product_types t ON t.code = CASE WHEN v.grade IS NULL THEN 'SINGLE' ELSE 'GRADED' END;
+    ('mtg',       'M10',  '146',        'Common',                      'Lightning Bolt'),
+    ('mtg',       'DMU',  '107',        'Mythic Rare',                 'Sheoldred, the Apocalypse'),
+    ('mtg',       'LTR',  '246',        'Mythic Rare',                 'The One Ring'),
+    ('mtg',       'LTR',  '103',        'Rare',                        'Orcish Bowmasters'),
+    ('mtg',       'MH2',  '138',        'Mythic Rare',                 'Ragavan, Nimble Pilferer'),
+    ('mtg',       'MH2',  '267',        'Uncommon',                    'Counterspell'),
+    ('mtg',       'MH2',  '32',         'Mythic Rare',                 'Solitude'),
+    ('mtg',       'MH3',  '199',        'Rare',                        'Psychic Frog'),
+    ('mtg',       'MH3',  '38',         'Mythic Rare',                 'Ocelot Pride'),
+    ('mtg',       'NEO',  '141',        'Rare',                        'Fable of the Mirror-Breaker'),
+    ('mtg',       'DMU',  '168',        'Common',                      'Llanowar Elves'),
+    ('mtg',       'STA',  '10',         'Uncommon',                    'Swords to Plowshares'),
+    ('mtg',       'STA',  '42',         'Rare',                        'Lightning Bolt'),
+    ('mtg',       'C21',  '263',        'Uncommon',                    'Sol Ring')
+) AS v(game, set_code, card_number, rarity, name);
 
--- Booster pack (phải có trước box / ETB chứa nó)
-INSERT INTO products (set_id, type_id, sku, name, language, cards_per_pack, price, stock)
-SELECT s.id, t.id, v.sku, v.name, v.lang, v.cards_per_pack, v.price, v.stock
+-- ---------------------------------------------------------------------
+-- 2. LOẠI SẢN PHẨM, SẢN PHẨM, LỰA CHỌN BÁN (LISTING), LỊCH SỬ GIÁ
+-- ---------------------------------------------------------------------
+
+-- single / graded: SINGLE, GRADED. sealed: mỗi loại hộp (ô "Độ hiếm" của hàng seal) 1 dòng,
+-- can_contain TRUE với hộp chứa pack. accessory: code = mã nhóm phụ kiện (quyết định hình vẽ tạm).
+INSERT INTO product_types (code, name, category, can_contain, sort_order) VALUES
+    ('SINGLE',                'Thẻ lẻ',                'single',    FALSE, 1),
+    ('BOOSTER_BOX',           'Booster Box',           'sealed',    TRUE,  2),
+    ('ELITE_TRAINER_BOX',     'Elite Trainer Box',     'sealed',    TRUE,  3),
+    ('BOOSTER_PACK',          'Booster Pack',          'sealed',    FALSE, 4),
+    ('BOOSTER_BUNDLE',        'Booster Bundle',        'sealed',    TRUE,  5),
+    ('STARTER_DECK',          'Starter Deck',          'sealed',    FALSE, 6),
+    ('PLAY_BOOSTER_BOX',      'Play Booster Box',      'sealed',    TRUE,  7),
+    ('COLLECTOR_BOOSTER_BOX', 'Collector Booster Box', 'sealed',    TRUE,  8),
+    ('GRADED',                'Thẻ đã chấm điểm',      'graded',    FALSE, 9),
+    ('SLV',                   'Sleeve',                'accessory', FALSE, 10),
+    ('TPL',                   'Toploader',             'accessory', FALSE, 11),
+    ('BND',                   'Binder',                'accessory', FALSE, 12),
+    ('MGH',                   'Hộp nam châm',          'accessory', FALSE, 13),
+    ('SVR',                   'Card saver',            'accessory', FALSE, 14),
+    ('PMT',                   'Playmat',               'accessory', FALSE, 15),
+    ('DBX',                   'Deck box',              'accessory', FALSE, 16),
+    ('BOX',                   'Hộp đựng',              'accessory', FALSE, 17);
+
+-- id sản phẩm = id trên URL của app (giữ nguyên để giỏ hàng đã lưu vẫn dùng được).
+-- Chưa có ảnh chụp: image_url NULL, art_from / art_to là màu vẽ mặt thẻ tạm.
+-- created_at = ngày nhập hàng của dữ liệu mẫu (0:00 UTC = 7:00 giờ Việt Nam).
+
+-- 2a. Thẻ lẻ
+INSERT INTO products (id, type_id, set_id, card_id, name, language, finish, first_edition, print_group,
+                      art_from, art_to, created_at)
+SELECT v.id, (SELECT id FROM product_types WHERE code = 'SINGLE'),
+       (SELECT s.id FROM card_sets s JOIN games g ON g.id = s.game_id WHERE g.slug = v.game AND s.code = v.set_code),
+       (SELECT c.id FROM cards c JOIN card_sets s ON s.id = c.set_id JOIN games g ON g.id = s.game_id
+        WHERE g.slug = v.game AND s.code = v.set_code AND c.card_number = v.card_number AND c.rarity = v.rarity),
+       v.name, v.language::card_language, v.finish::card_finish, v.first_edition, v.print_group,
+       v.art_from, v.art_to, v.created_at::timestamptz
 FROM (VALUES
-    ('SV08', 'PKM-SV08-PACK',    'Surging Sparks Booster Pack',        'EN', 10, 125000, 12),
-    ('MEW',  'PKM-MEW-PACK',     '151 Booster Pack',                   'EN', 10, 160000, 10),
-    ('SV2a', 'PKM-SV2A-PACK-JP', 'Pokémon Card 151 Booster Pack (JP)', 'JP',  7, 210000,  0),
-    ('BLB',  'MTG-BLB-PACK',     'Bloomburrow Play Booster',           'EN', 14, 110000, 20)
-) AS v(set_code, sku, name, lang, cards_per_pack, price, stock)
-JOIN card_sets s ON s.code = v.set_code
-JOIN product_types t ON t.code = 'PACK';
+    -- Pokémon
+    ('pkm-sv08-238',      'pokemon',   'SV08', '238/191',    'Special Illustration Rare',   'Pikachu ex',                  'EN', 'holo',         FALSE, 'pikachu-ex-sv08',    '#FFD84A', '#E07A00', '2026-12-08 07:00+07'),
+    ('pkm-sv8-132-jp',    'pokemon',   'SV8',  '132/106',    'Special Illustration Rare',   'Pikachu ex',                  'JP', 'holo',         FALSE, 'pikachu-ex-sv08',    '#FFE27A', '#C96A00', '2026-12-05 07:00+07'),
+    ('pkm-obf-223',       'pokemon',   'OBF',  '223/197',    'Special Illustration Rare',   'Charizard ex',                'EN', 'holo',         FALSE, 'charizard-ex-obf',   '#FF8A3D', '#9A2A0A', '2026-11-28 07:00+07'),
+    ('pkm-evs-215',       'pokemon',   'EVS',  '215/203',    'Alternate Art',               'Umbreon VMAX',                'EN', 'holo',         FALSE, 'umbreon-vmax-evs',   '#3B4A7A', '#0E1330', '2026-11-20 07:00+07'),
+    ('pkm-sv08-239',      'pokemon',   'SV08', '239/191',    'Special Illustration Rare',   'Latias ex',                   'EN', 'holo',         FALSE, 'pkm-sv08-239',       '#F7B2C4', '#B4304F', '2026-12-06 07:00+07'),
+    ('pkm-sv08-242',      'pokemon',   'SV08', '242/191',    'Special Illustration Rare',   'Alolan Exeggutor ex',         'EN', 'holo',         FALSE, 'pkm-sv08-242',       '#9BE06A', '#2D6A1E', '2026-11-30 07:00+07'),
+    ('pkm-sv08-247',      'pokemon',   'SV08', '247/191',    'Hyper Rare',                  'Pikachu ex',                  'EN', 'holo',         FALSE, 'pikachu-ex-sv08',    '#FFE680', '#B8860B', '2026-12-08 07:00+07'),
+    ('pkm-sv08-057',      'pokemon',   'SV08', '057/191',    'Double Rare',                 'Pikachu ex',                  'EN', 'holo',         FALSE, 'pikachu-ex-sv08',    '#FFE15C', '#D98A00', '2026-11-12 07:00+07'),
+    ('pkm-sv08-076',      'pokemon',   'SV08', '076/191',    'Uncommon',                    'Milotic',                     'EN', 'normal',       FALSE, 'pkm-sv08-076',       '#9FD8F5', '#3069A8', '2026-10-22 07:00+07'),
+    ('pkm-pre-161',       'pokemon',   'PRE',  '161/131',    'Special Illustration Rare',   'Umbreon ex',                  'EN', 'holo',         FALSE, 'umbreon-ex-pre',     '#2D3A66', '#07091A', '2026-12-09 07:00+07'),
+    ('pkm-pre-156',       'pokemon',   'PRE',  '156/131',    'Special Illustration Rare',   'Sylveon ex',                  'EN', 'holo',         FALSE, 'pkm-pre-156',        '#FFC7E3', '#C2477F', '2026-11-27 07:00+07'),
+    ('pkm-pre-155',       'pokemon',   'PRE',  '155/131',    'Special Illustration Rare',   'Espeon ex',                   'EN', 'holo',         FALSE, 'pkm-pre-155',        '#E4B4FF', '#6B2FA3', '2026-12-02 07:00+07'),
+    ('pkm-pre-144',       'pokemon',   'PRE',  '144/131',    'Special Illustration Rare',   'Leafeon ex',                  'EN', 'holo',         FALSE, 'pkm-pre-144',        '#C8F29B', '#3E7D2A', '2026-11-14 07:00+07'),
+    ('pkm-pre-167',       'pokemon',   'PRE',  '167/131',    'Special Illustration Rare',   'Eevee ex',                    'EN', 'holo',         FALSE, 'pkm-pre-167',        '#F3D3A6', '#9A5B22', '2026-11-21 07:00+07'),
+    ('pkm-pre-074',       'pokemon',   'PRE',  '074/131',    'Common',                      'Eevee',                       'EN', 'reverse-holo', FALSE, 'pkm-pre-074',        '#F5D7A8', '#B06F2E', '2026-10-15 07:00+07'),
+    ('pkm-mew-199',       'pokemon',   'MEW',  '199/165',    'Special Illustration Rare',   'Charizard ex',                'EN', 'holo',         FALSE, 'charizard-ex-151',   '#FF9B4A', '#A12B12', '2026-11-29 07:00+07'),
+    ('pkm-mew-205',       'pokemon',   'MEW',  '205/165',    'Hyper Rare',                  'Mew ex',                      'EN', 'holo',         FALSE, 'pkm-mew-205',        '#FFE9A8', '#B8860B', '2026-11-08 07:00+07'),
+    ('pkm-mew-201',       'pokemon',   'MEW',  '201/165',    'Special Illustration Rare',   'Alakazam ex',                 'EN', 'holo',         FALSE, 'pkm-mew-201',        '#F2D38A', '#7A4A12', '2026-11-03 07:00+07'),
+    ('pkm-mew-198',       'pokemon',   'MEW',  '198/165',    'Special Illustration Rare',   'Venusaur ex',                 'EN', 'holo',         FALSE, 'pkm-mew-198',        '#9EE3A0', '#24683A', '2026-10-28 07:00+07'),
+    ('pkm-mew-200',       'pokemon',   'MEW',  '200/165',    'Special Illustration Rare',   'Blastoise ex',                'EN', 'holo',         FALSE, 'pkm-mew-200',        '#8CC8FF', '#1F4E9A', '2026-10-28 07:00+07'),
+    ('pkm-mew-203',       'pokemon',   'MEW',  '203/165',    'Special Illustration Rare',   'Erika''s Invitation',         'EN', 'holo',         FALSE, 'pkm-mew-203',        '#FFC2D9', '#4F8A3A', '2026-11-18 07:00+07'),
+    ('pkm-mew-166',       'pokemon',   'MEW',  '166/165',    'Illustration Rare',           'Bulbasaur',                   'EN', 'holo',         FALSE, 'pkm-mew-166',        '#B9EFA5', '#3A8C5C', '2026-11-24 07:00+07'),
+    ('pkm-mew-150',       'pokemon',   'MEW',  '150/165',    'Rare',                        'Mewtwo',                      'EN', 'holo',         FALSE, 'pkm-mew-150',        '#D9C7F0', '#5C3D8F', '2026-10-10 07:00+07'),
+    ('pkm-mew-025',       'pokemon',   'MEW',  '025/165',    'Common',                      'Pikachu',                     'EN', 'normal',       FALSE, 'pkm-mew-025',        '#FFE45C', '#E0A100', '2026-10-10 07:00+07'),
+    ('pkm-mew-143',       'pokemon',   'MEW',  '143/165',    'Uncommon',                    'Snorlax',                     'EN', 'normal',       FALSE, 'pkm-mew-143',        '#A9C6D9', '#2F4B5E', '2026-10-10 07:00+07'),
+    ('pkm-paf-234',       'pokemon',   'PAF',  '234/091',    'Special Illustration Rare',   'Charizard ex',                'EN', 'holo',         FALSE, 'pkm-paf-234',        '#3C3C4C', '#B8371A', '2026-11-16 07:00+07'),
+    ('pkm-paf-232',       'pokemon',   'PAF',  '232/091',    'Special Illustration Rare',   'Mew ex',                      'EN', 'holo',         FALSE, 'pkm-paf-232',        '#FFD1E8', '#9C3F7A', '2026-11-16 07:00+07'),
+    ('pkm-paf-131',       'pokemon',   'PAF',  '131/091',    'Shiny Rare',                  'Pikachu',                     'EN', 'holo',         FALSE, 'pkm-paf-131',        '#FFF0A6', '#C99A00', '2026-10-30 07:00+07'),
+    ('pkm-twm-214',       'pokemon',   'TWM',  '214/167',    'Special Illustration Rare',   'Greninja ex',                 'EN', 'holo',         FALSE, 'pkm-twm-214',        '#5DA9E9', '#142A63', '2026-11-05 07:00+07'),
+    ('pkm-twm-216',       'pokemon',   'TWM',  '216/167',    'Special Illustration Rare',   'Bloodmoon Ursaluna ex',       'EN', 'holo',         FALSE, 'pkm-twm-216',        '#C9A06A', '#4A2A12', '2026-10-25 07:00+07'),
+    ('pkm-evs-218',       'pokemon',   'EVS',  '218/203',    'Alternate Art',               'Rayquaza VMAX',               'EN', 'holo',         FALSE, 'rayquaza-vmax-evs',  '#5ED6A8', '#0E3B44', '2026-11-11 07:00+07'),
+    ('pkm-evs-212',       'pokemon',   'EVS',  '212/203',    'Alternate Art',               'Sylveon VMAX',                'EN', 'holo',         FALSE, 'pkm-evs-212',        '#FFD3EA', '#4F79C9', '2026-11-11 07:00+07'),
+    ('pkm-evs-209',       'pokemon',   'EVS',  '209/203',    'Alternate Art',               'Glaceon VMAX',                'EN', 'holo',         FALSE, 'pkm-evs-209',        '#C9F0FF', '#3A7BB0', '2026-10-19 07:00+07'),
+    ('pkm-evs-192',       'pokemon',   'EVS',  '192/203',    'Alternate Art',               'Dragonite V',                 'EN', 'holo',         FALSE, 'pkm-evs-192',        '#FFC870', '#3D74B8', '2026-10-19 07:00+07'),
+    ('pkm-bs-002',        'pokemon',   'BS',   '2/102',      'Holo Rare',                   'Blastoise',                   'EN', 'holo',         FALSE, 'pkm-bs-002',         '#7FB2E5', '#24467A', '2026-11-02 07:00+07'),
+    ('pkm-bs-058',        'pokemon',   'BS',   '58/102',     'Common',                      'Pikachu',                     'EN', 'normal',       FALSE, 'pkm-bs-058',         '#FFE45C', '#C98F00', '2026-10-05 07:00+07'),
+    ('pkm-sv2a-201-jp',   'pokemon',   'SV2a', '201/165',    'Special Illustration Rare',   'Charizard ex',                'JP', 'holo',         FALSE, 'charizard-ex-151',   '#FFA65C', '#8F2410', '2026-12-01 07:00+07'),
+    ('pkm-sv8a-217-jp',   'pokemon',   'SV8a', '217/187',    'Special Illustration Rare',   'Umbreon ex',                  'JP', 'holo',         FALSE, 'umbreon-ex-pre',     '#33406E', '#0A0C1F', '2026-12-04 07:00+07'),
+    ('pkm-s6a-095-jp',    'pokemon',   'S6a',  '095/069',    'Alternate Art',               'Umbreon VMAX',                'JP', 'holo',         FALSE, 'umbreon-vmax-evs',   '#43518A', '#111633', '2026-11-23 07:00+07'),
+    -- One Piece
+    ('op-op01-024',       'one-piece', 'OP01', 'OP01-024',   'Super Rare',                  'Monkey.D.Luffy',              'EN', 'holo',         FALSE, 'luffy-op01-024',     '#FF5A4E', '#8E1A14', '2026-11-30 07:00+07'),
+    ('op-op01-025',       'one-piece', 'OP01', 'OP01-025',   'Super Rare',                  'Roronoa Zoro',                'EN', 'holo',         FALSE, 'zoro-op01-025',      '#4FBF7A', '#14532D', '2026-12-02 07:00+07'),
+    ('op-op01-120',       'one-piece', 'OP01', 'OP01-120',   'Secret Rare',                 'Shanks',                      'JP', 'holo',         FALSE, 'shanks-op01-120',    '#E2453A', '#3A0D0A', '2026-12-06 07:00+07'),
+    ('op-op01-001',       'one-piece', 'OP01', 'OP01-001',   'Leader',                      'Roronoa Zoro',                'EN', 'normal',       FALSE, 'op-op01-001',        '#5ACB86', '#1B4D2E', '2026-10-12 07:00+07'),
+    ('op-op01-047',       'one-piece', 'OP01', 'OP01-047',   'Super Rare',                  'Trafalgar Law',               'EN', 'holo',         FALSE, 'op-op01-047',        '#F2E35C', '#1F3A70', '2026-10-20 07:00+07'),
+    ('op-op01-016',       'one-piece', 'OP01', 'OP01-016',   'Rare',                        'Nami',                        'EN', 'normal',       FALSE, 'op-op01-016',        '#FFB066', '#2F6FB0', '2026-10-12 07:00+07'),
+    ('op-op01-094',       'one-piece', 'OP01', 'OP01-094',   'Super Rare',                  'Kaido',                       'EN', 'holo',         FALSE, 'op-op01-094',        '#B89AE6', '#3A1F66', '2026-11-04 07:00+07'),
+    ('op-op01-121',       'one-piece', 'OP01', 'OP01-121',   'Secret Rare',                 'Yamato',                      'EN', 'holo',         FALSE, 'op-op01-121',        '#E8F2FF', '#3D6FA8', '2026-11-17 07:00+07'),
+    ('op-op01-004',       'one-piece', 'OP01', 'OP01-004',   'Uncommon',                    'Usopp',                       'EN', 'normal',       FALSE, 'op-op01-004',        '#FFD08A', '#8A5A22', '2026-09-28 07:00+07'),
+    ('op-op01-015',       'one-piece', 'OP01', 'OP01-015',   'Common',                      'Tony Tony.Chopper',           'EN', 'normal',       FALSE, 'op-op01-015',        '#FFC2D1', '#A3405C', '2026-09-28 07:00+07'),
+    ('op-op01-120-cn',    'one-piece', 'OP01', 'OP01-120',   'Secret Rare',                 'Shanks',                      'CN', 'holo',         FALSE, 'shanks-op01-120',    '#EA5A4F', '#4A110D', '2026-11-25 07:00+07'),
+    ('op-op05-119',       'one-piece', 'OP05', 'OP05-119',   'Secret Rare',                 'Monkey.D.Luffy',              'EN', 'holo',         FALSE, 'luffy-op05-119',     '#FFFFFF', '#9A8CF0', '2026-12-07 07:00+07'),
+    ('op-op05-119-jp',    'one-piece', 'OP05', 'OP05-119',   'Secret Rare',                 'Monkey.D.Luffy',              'JP', 'holo',         FALSE, 'luffy-op05-119',     '#F7F7FF', '#7F70E0', '2026-12-03 07:00+07'),
+    ('op-op05-119-cn',    'one-piece', 'OP05', 'OP05-119',   'Secret Rare',                 'Monkey.D.Luffy',              'CN', 'holo',         FALSE, 'luffy-op05-119',     '#F2F0FF', '#6A5BC9', '2026-11-26 07:00+07'),
+    ('op-op05-060',       'one-piece', 'OP05', 'OP05-060',   'Leader',                      'Monkey.D.Luffy',              'EN', 'normal',       FALSE, 'op-op05-060',        '#B45CE0', '#3D1660', '2026-10-18 07:00+07'),
+    ('op-op06-118',       'one-piece', 'OP06', 'OP06-118',   'Secret Rare',                 'Roronoa Zoro',                'EN', 'holo',         FALSE, 'op-op06-118',        '#2E8B57', '#0B2415', '2026-11-13 07:00+07'),
+    ('op-op06-022',       'one-piece', 'OP06', 'OP06-022',   'Leader',                      'Yamato',                      'EN', 'normal',       FALSE, 'op-op06-022',        '#8FD3FF', '#2A5A8F', '2026-10-18 07:00+07'),
+    ('op-op07-051',       'one-piece', 'OP07', 'OP07-051',   'Super Rare',                  'Boa Hancock',                 'EN', 'holo',         FALSE, 'op-op07-051',        '#FF8FC2', '#7A1F55', '2026-11-20 07:00+07'),
+    ('op-op09-001',       'one-piece', 'OP09', 'OP09-001',   'Leader',                      'Shanks',                      'EN', 'normal',       FALSE, 'op-op09-001',        '#E35D4F', '#2A0E0B', '2026-11-06 07:00+07'),
+    ('op-op09-118',       'one-piece', 'OP09', 'OP09-118',   'Secret Rare',                 'Gol.D.Roger',                 'EN', 'holo',         FALSE, 'op-op09-118',        '#F5D36B', '#6B1F1A', '2026-12-05 07:00+07'),
+    -- Yu-Gi-Oh!
+    ('ygo-lob-005',       'yugioh',    'LOB',  'LOB-005',    'Ultra Rare',                  'Dark Magician',               'EN', 'holo',         FALSE, 'dark-magician-lob',  '#9A7BFF', '#2E1065', '2026-11-18 07:00+07'),
+    ('ygo-lob-001',       'yugioh',    'LOB',  'LOB-001',    'Ultra Rare',                  'Blue-Eyes White Dragon',      'EN', 'holo',         FALSE, 'blue-eyes-lob',      '#8FD3FF', '#1E3A8A', '2026-11-15 07:00+07'),
+    ('ygo-lob-070',       'yugioh',    'LOB',  'LOB-070',    'Ultra Rare',                  'Red-Eyes B. Dragon',          'EN', 'holo',         FALSE, 'red-eyes-lob',       '#E0473A', '#2A0A0A', '2026-11-09 07:00+07'),
+    ('ygo-lob-124',       'yugioh',    'LOB',  'LOB-124',    'Ultra Rare',                  'Exodia the Forbidden One',    'EN', 'holo',         FALSE, 'ygo-lob-124',        '#F2C14E', '#6B3A0A', '2026-10-26 07:00+07'),
+    ('ygo-lob-006',       'yugioh',    'LOB',  'LOB-006',    'Ultra Rare',                  'Gaia The Fierce Knight',      'EN', 'holo',         FALSE, 'ygo-lob-006',        '#7E9BD8', '#2B2B5E', '2026-10-26 07:00+07'),
+    ('ygo-lob-119',       'yugioh',    'LOB',  'LOB-119',    'Rare',                        'Pot of Greed',                'EN', 'normal',       FALSE, 'ygo-lob-119',        '#7ACF6E', '#24561E', '2026-10-02 07:00+07'),
+    ('ygo-lob-118',       'yugioh',    'LOB',  'LOB-118',    'Ultra Rare',                  'Monster Reborn',              'EN', 'holo',         FALSE, 'ygo-lob-118',        '#B8E1A8', '#2F6B4E', '2026-10-02 07:00+07'),
+    ('ygo-mrd-138',       'yugioh',    'MRD',  'MRD-138',    'Ultra Rare',                  'Mirror Force',                'EN', 'holo',         FALSE, 'ygo-mrd-138',        '#C4E3F5', '#5A3A8F', '2026-10-14 07:00+07'),
+    ('ygo-macr-036',      'yugioh',    'MACR', 'MACR-EN036', 'Secret Rare',                 'Ash Blossom & Joyous Spring', 'EN', 'holo',         FALSE, 'ash-blossom',        '#FFD1DC', '#B4536B', '2026-11-01 07:00+07'),
+    ('ygo-ra01-008-qcsr', 'yugioh',    'RA01', 'RA01-EN008', 'Quarter Century Secret Rare', 'Ash Blossom & Joyous Spring', 'EN', 'holo',         FALSE, 'ash-blossom',        '#FFE1EA', '#C75F7C', '2026-11-24 07:00+07'),
+    ('ygo-ra01-008-sr',   'yugioh',    'RA01', 'RA01-EN008', 'Super Rare',                  'Ash Blossom & Joyous Spring', 'EN', 'holo',         FALSE, 'ash-blossom',        '#FFD9E3', '#A84B66', '2026-10-16 07:00+07'),
+    ('ygo-ra01-054',      'yugioh',    'RA01', 'RA01-EN054', 'Platinum Secret Rare',        'Accesscode Talker',           'EN', 'holo',         FALSE, 'ygo-ra01-054',       '#9FE8FF', '#103A5C', '2026-11-24 07:00+07'),
+    ('ygo-qccu-001-jp',   'yugioh',    'QCCU', 'QCCU-JP001', 'Quarter Century Secret Rare', 'Blue-Eyes White Dragon',      'JP', 'holo',         FALSE, 'blue-eyes-lob',      '#B5E4FF', '#1A3270', '2026-12-02 07:00+07'),
+    ('ygo-qccu-005-jp',   'yugioh',    'QCCU', 'QCCU-JP005', 'Quarter Century Secret Rare', 'Dark Magician Girl',          'JP', 'holo',         FALSE, 'ygo-qccu-005-jp',    '#FFC4E1', '#4A2A8F', '2026-12-02 07:00+07'),
+    -- Magic: The Gathering
+    ('mtg-m10-146',       'mtg',       'M10',  '146',        'Common',                      'Lightning Bolt',              'EN', 'normal',       FALSE, 'lightning-bolt-m10', '#FFB15C', '#B4380F', '2026-11-10 07:00+07'),
+    ('mtg-dmu-107',       'mtg',       'DMU',  '107',        'Mythic Rare',                 'Sheoldred, the Apocalypse',   'EN', 'normal',       FALSE, 'sheoldred-dmu',      '#8C8C8C', '#1F1F1F', '2026-12-01 07:00+07'),
+    ('mtg-ltr-246',       'mtg',       'LTR',  '246',        'Mythic Rare',                 'The One Ring',                'EN', 'normal',       FALSE, 'mtg-ltr-246',        '#F5D77A', '#6B4A12', '2026-11-14 07:00+07'),
+    ('mtg-ltr-103',       'mtg',       'LTR',  '103',        'Rare',                        'Orcish Bowmasters',           'EN', 'normal',       FALSE, 'mtg-ltr-103',        '#8F9A6B', '#2B2A1A', '2026-11-14 07:00+07'),
+    ('mtg-mh2-138',       'mtg',       'MH2',  '138',        'Mythic Rare',                 'Ragavan, Nimble Pilferer',    'EN', 'normal',       FALSE, 'ragavan-mh2',        '#FF9A5C', '#7A2A0F', '2026-11-03 07:00+07'),
+    ('mtg-mh2-267',       'mtg',       'MH2',  '267',        'Uncommon',                    'Counterspell',                'EN', 'normal',       FALSE, 'mtg-mh2-267',        '#8EC5FF', '#1D3E7A', '2026-10-07 07:00+07'),
+    ('mtg-mh2-032',       'mtg',       'MH2',  '32',         'Mythic Rare',                 'Solitude',                    'EN', 'normal',       FALSE, 'mtg-mh2-032',        '#F5F2E6', '#8A7A4A', '2026-11-03 07:00+07'),
+    ('mtg-mh3-199',       'mtg',       'MH3',  '199',        'Rare',                        'Psychic Frog',                'EN', 'normal',       FALSE, 'mtg-mh3-199',        '#6BC4B8', '#203A5C', '2026-10-24 07:00+07'),
+    ('mtg-mh3-038',       'mtg',       'MH3',  '38',         'Mythic Rare',                 'Ocelot Pride',                'EN', 'normal',       FALSE, 'mtg-mh3-038',        '#FFE7B0', '#9A7A3A', '2026-11-29 07:00+07'),
+    ('mtg-neo-141',       'mtg',       'NEO',  '141',        'Rare',                        'Fable of the Mirror-Breaker', 'EN', 'normal',       FALSE, 'mtg-neo-141',        '#FF7A6B', '#4A1A3A', '2026-10-17 07:00+07'),
+    ('mtg-dmu-168',       'mtg',       'DMU',  '168',        'Common',                      'Llanowar Elves',              'EN', 'normal',       FALSE, 'mtg-dmu-168',        '#9BD67A', '#2A5A1E', '2026-09-30 07:00+07'),
+    ('mtg-sta-010',       'mtg',       'STA',  '10',         'Uncommon',                    'Swords to Plowshares',        'EN', 'normal',       FALSE, 'swords-sta',         '#FFF1C2', '#B08A2E', '2026-10-09 07:00+07'),
+    ('mtg-sta-010-jp',    'mtg',       'STA',  '10',         'Uncommon',                    'Swords to Plowshares',        'JP', 'holo',         FALSE, 'swords-sta',         '#F5E3A8', '#6B4A12', '2026-11-15 07:00+07'),
+    ('mtg-sta-042',       'mtg',       'STA',  '42',         'Rare',                        'Lightning Bolt',              'EN', 'normal',       FALSE, 'lightning-bolt-m10', '#FFC27A', '#A3300F', '2026-10-09 07:00+07'),
+    ('mtg-c21-263',       'mtg',       'C21',  '263',        'Uncommon',                    'Sol Ring',                    'EN', 'normal',       FALSE, 'mtg-c21-263',        '#D9D9D9', '#5A5A5A', '2026-09-30 07:00+07')
+) AS v(id, game, set_code, card_number, rarity, name, language, finish, first_edition, print_group, art_from, art_to, created_at);
 
--- Box / ETB: contains_sku = pack bên trong (NULL nếu chưa khai báo)
-INSERT INTO products (set_id, type_id, contains_product_id, contains_quantity, sku, name, language, price, stock)
-SELECT s.id, t.id, inner_pack.id, v.contains_qty, v.sku, v.name, v.lang, v.price, v.stock
+-- 2b. Thẻ đã chấm điểm (slab): mỗi slab là 1 món riêng, dùng chung lá và print_group với bản thẻ lẻ.
+INSERT INTO products (id, type_id, set_id, card_id, name, language, finish, first_edition, print_group,
+                      grading_company, grade_score, cert_number, art_from, art_to, created_at)
+SELECT v.id, (SELECT id FROM product_types WHERE code = 'GRADED'),
+       (SELECT s.id FROM card_sets s JOIN games g ON g.id = s.game_id WHERE g.slug = v.game AND s.code = v.set_code),
+       (SELECT c.id FROM cards c JOIN card_sets s ON s.id = c.set_id JOIN games g ON g.id = s.game_id
+        WHERE g.slug = v.game AND s.code = v.set_code AND c.card_number = v.card_number AND c.rarity = v.rarity),
+       v.name, v.language::card_language, v.finish::card_finish, v.first_edition, v.print_group,
+       v.grading_company::grading_company, v.grade_score, v.cert_number, v.art_from, v.art_to, v.created_at::timestamptz
 FROM (VALUES
-    ('SV08', 'BOX', 'PKM-SV08-PACK',    36,   'PKM-SV08-BOX',    'Surging Sparks Booster Box',                       'EN', 4600000, 3),
-    ('MEW',  'ETB', 'PKM-MEW-PACK',     9,    'PKM-MEW-ETB',     '151 Elite Trainer Box',                            'EN', 1950000, 2),
-    ('PRE',  'ETB', NULL,               NULL, 'PKM-PRE-ETB',     'Prismatic Evolutions Elite Trainer Box',           'EN', 2400000, 2),
-    ('SV2a', 'BOX', 'PKM-SV2A-PACK-JP', 20,   'PKM-SV2A-BOX-JP', 'Pokémon Card 151 Booster Box (JP)',                'JP', 3800000, 2),
-    ('LOB',  'BOX', NULL,               NULL, 'YGO-LOB25-BOX',   'Legend of Blue Eyes 25th Anniversary Booster Box', 'EN', 1850000, 5),
-    ('BLB',  'BOX', 'MTG-BLB-PACK',     36,   'MTG-BLB-BOX',     'Bloomburrow Play Booster Box',                     'EN', 3650000, 3)
-) AS v(set_code, type_code, contains_sku, contains_qty, sku, name, lang, price, stock)
-JOIN card_sets s ON s.code = v.set_code
-JOIN product_types t ON t.code = v.type_code
-LEFT JOIN products inner_pack ON inner_pack.sku = v.contains_sku;
+    -- Pokémon
+    ('pkm-obf-223-psa10',  'pokemon',   'OBF',  '223/197',    'Special Illustration Rare', 'Charizard ex',                'EN', 'holo',   FALSE, 'charizard-ex-obf',   'PSA', '10',  '84213307',   '#FF8A3D', '#9A2A0A', '2026-12-07 07:00+07'),
+    ('pkm-evs-215-psa10',  'pokemon',   'EVS',  '215/203',    'Alternate Art',             'Umbreon VMAX',                'EN', 'holo',   FALSE, 'umbreon-vmax-evs',   'PSA', '10',  '90157724',   '#3B4A7A', '#0E1330', '2026-12-09 07:00+07'),
+    ('pkm-bs-004-psa8',    'pokemon',   'BS',   '4/102',      'Holo Rare',                 'Charizard',                   'EN', 'holo',   FALSE, 'pkm-bs-004',         'PSA', '8',   '61048832',   '#FF8F3D', '#B0300C', '2026-11-26 07:00+07'),
+    ('pkm-pre-161-bgs95',  'pokemon',   'PRE',  '161/131',    'Special Illustration Rare', 'Umbreon ex',                  'EN', 'holo',   FALSE, 'umbreon-ex-pre',     'BGS', '9.5', '0013958821', '#2D3A66', '#07091A', '2026-12-05 07:00+07'),
+    ('pkm-mew-199-cgc10',  'pokemon',   'MEW',  '199/165',    'Special Illustration Rare', 'Charizard ex',                'EN', 'holo',   FALSE, 'charizard-ex-151',   'CGC', '10',  '4217733019', '#FF9B4A', '#A12B12', '2026-11-19 07:00+07'),
+    ('pkm-sv08-238-psa10', 'pokemon',   'SV08', '238/191',    'Special Illustration Rare', 'Pikachu ex',                  'EN', 'holo',   FALSE, 'pikachu-ex-sv08',    'PSA', '10',  '97331206',   '#FFD84A', '#E07A00', '2026-12-08 07:00+07'),
+    ('pkm-evs-218-psa9',   'pokemon',   'EVS',  '218/203',    'Alternate Art',             'Rayquaza VMAX',               'EN', 'holo',   FALSE, 'rayquaza-vmax-evs',  'PSA', '9',   '77210945',   '#5ED6A8', '#0E3B44', '2026-10-27 07:00+07'),
+    -- One Piece
+    ('op-op05-119-psa10',  'one-piece', 'OP05', 'OP05-119',   'Secret Rare',               'Monkey.D.Luffy',              'EN', 'holo',   FALSE, 'luffy-op05-119',     'PSA', '10',  '88406192',   '#FFFFFF', '#9A8CF0', '2026-12-06 07:00+07'),
+    ('op-op01-120-bgs95',  'one-piece', 'OP01', 'OP01-120',   'Secret Rare',               'Shanks',                      'JP', 'holo',   FALSE, 'shanks-op01-120',    'BGS', '9.5', '0012764405', '#E2453A', '#3A0D0A', '2026-11-21 07:00+07'),
+    -- Yu-Gi-Oh!
+    ('ygo-lob-005-psa8',   'yugioh',    'LOB',  'LOB-005',    'Ultra Rare',                'Dark Magician',               'EN', 'holo',   TRUE,  'dark-magician-lob',  'PSA', '8',   '72190544',   '#9A7BFF', '#2E1065', '2026-12-04 07:00+07'),
+    ('ygo-lob-001-psa7',   'yugioh',    'LOB',  'LOB-001',    'Ultra Rare',                'Blue-Eyes White Dragon',      'EN', 'holo',   TRUE,  'blue-eyes-lob',      'PSA', '7',   '55018273',   '#8FD3FF', '#1E3A8A', '2026-11-27 07:00+07'),
+    ('ygo-macr-036-psa10', 'yugioh',    'MACR', 'MACR-EN036', 'Secret Rare',               'Ash Blossom & Joyous Spring', 'EN', 'holo',   TRUE,  'ash-blossom',        'PSA', '10',  '81266530',   '#FFD1DC', '#B4536B', '2026-11-12 07:00+07'),
+    ('ygo-lob-070-cgc85',  'yugioh',    'LOB',  'LOB-070',    'Ultra Rare',                'Red-Eyes B. Dragon',          'EN', 'holo',   TRUE,  'red-eyes-lob',       'CGC', '8.5', '3982114027', '#E0473A', '#2A0A0A', '2026-10-29 07:00+07'),
+    -- Magic: The Gathering
+    ('mtg-mh2-138-psa10',  'mtg',       'MH2',  '138',        'Mythic Rare',               'Ragavan, Nimble Pilferer',    'EN', 'normal', FALSE, 'ragavan-mh2',        'PSA', '10',  '79032255',   '#FF9A5C', '#7A2A0F', '2026-11-22 07:00+07'),
+    ('mtg-m10-146-cgc95',  'mtg',       'M10',  '146',        'Common',                    'Lightning Bolt',              'EN', 'normal', FALSE, 'lightning-bolt-m10', 'CGC', '9.5', '4011205883', '#FFB15C', '#B4380F', '2026-10-31 07:00+07')
+) AS v(id, game, set_code, card_number, rarity, name, language, finish, first_edition, print_group,
+       grading_company, grade_score, cert_number, art_from, art_to, created_at);
 
--- Phụ kiện
-INSERT INTO products (set_id, type_id, sku, name, price, stock)
-SELECT s.id, t.id, v.sku, v.name, v.price, v.stock
+-- 2c. Hàng nguyên seal (gồm pre-order của set STT). Dữ liệu mẫu chưa khai báo hộp chứa pack nào
+--     nên contains_product_id / contains_quantity / cards_per_pack để NULL.
+INSERT INTO products (id, type_id, set_id, name, language, print_group, art_from, art_to, created_at)
+SELECT v.id, (SELECT id FROM product_types WHERE code = v.type_code),
+       (SELECT s.id FROM card_sets s JOIN games g ON g.id = s.game_id WHERE g.slug = v.game AND s.code = v.set_code),
+       v.name, v.language::card_language, v.print_group, v.art_from, v.art_to, v.created_at::timestamptz
 FROM (VALUES
-    ('ACC-SLEEVE-MATTE-100', 'Sleeve nhám 66×91 mm (100 cái)', 120000, 40),
-    ('ACC-SLEEVE-GLOSS-100', 'Sleeve bóng 66×91 mm (100 cái)', 110000, 35),
-    ('ACC-TOPLOADER-35PT',   'Toploader 35pt (25 cái)',         45000, 60),
-    ('ACC-BINDER-4-POCKET',  'Binder 4 ô, chứa 160 thẻ',       220000,  9),
-    ('ACC-PLAYMAT-60X35',    'Playmat cao su 60×35 cm',        350000,  7)
-) AS v(sku, name, price, stock)
-JOIN card_sets s ON s.code = 'ACC'
-JOIN product_types t ON t.code = 'ACCESSORY';
+    -- Pokémon
+    ('pkm-sv08-booster-box',     'BOOSTER_BOX',           'pokemon',   'SV08', 'Surging Sparks Booster Box',                        'EN', 'sv08-booster-box',         '#F2C200', '#1D3F8F', '2026-12-03 07:00+07'),
+    ('pkm-pre-etb',              'ELITE_TRAINER_BOX',     'pokemon',   'PRE',  'Prismatic Evolutions Elite Trainer Box',            'EN', 'pre-etb',                  '#F5A3D8', '#5B3FD6', '2026-11-25 07:00+07'),
+    ('pkm-stt-booster-box',      'BOOSTER_BOX',           'pokemon',   'STT',  'Stellar Tides Booster Box',                         'EN', 'stt-booster-box',          '#4FB3FF', '#0F172A', '2026-12-09 07:00+07'),
+    ('pkm-sv08-booster-pack',    'BOOSTER_PACK',          'pokemon',   'SV08', 'Surging Sparks Booster Pack',                       'EN', 'pkm-sv08-booster-pack',    '#F2C200', '#1D3F8F', '2026-11-15 07:00+07'),
+    ('pkm-mew-booster-bundle',   'BOOSTER_BUNDLE',        'pokemon',   'MEW',  '151 Booster Bundle',                                'EN', 'pkm-mew-booster-bundle',   '#E83A3A', '#1E2F7A', '2026-11-09 07:00+07'),
+    ('pkm-mew-etb',              'ELITE_TRAINER_BOX',     'pokemon',   'MEW',  '151 Elite Trainer Box',                             'EN', 'pkm-mew-etb',              '#E83A3A', '#F5F5F5', '2026-11-09 07:00+07'),
+    ('pkm-pre-booster-bundle',   'BOOSTER_BUNDLE',        'pokemon',   'PRE',  'Prismatic Evolutions Booster Bundle',               'EN', 'pkm-pre-booster-bundle',   '#F5A3D8', '#2A2F8F', '2026-10-30 07:00+07'),
+    ('pkm-sv2a-booster-box-jp',  'BOOSTER_BOX',           'pokemon',   'SV2a', 'Pokémon Card 151 Booster Box (JP)',                 'JP', 'pkm-sv2a-booster-box-jp',  '#E8473A', '#F3E3B8', '2026-11-22 07:00+07'),
+    ('pkm-stt-etb',              'ELITE_TRAINER_BOX',     'pokemon',   'STT',  'Stellar Tides Elite Trainer Box',                   'EN', 'pkm-stt-etb',              '#7FD1FF', '#20306B', '2026-12-09 07:00+07'),
+    -- One Piece
+    ('op-op09-booster-box-jp',   'BOOSTER_BOX',           'one-piece', 'OP09', 'Emperors in the New World Booster Box (JP)',        'JP', 'op-op09-booster-box-jp',   '#D8312B', '#1A1A2E', '2026-11-28 07:00+07'),
+    ('op-op07-booster-box',      'BOOSTER_BOX',           'one-piece', 'OP07', '500 Years in the Future Booster Box',               'EN', 'op-op07-booster-box',      '#3FB6E8', '#14215C', '2026-11-10 07:00+07'),
+    ('op-op05-booster-pack-jp',  'BOOSTER_PACK',          'one-piece', 'OP05', 'Awakening of the New Era Booster Pack (JP)',        'JP', 'op-op05-booster-pack-jp',  '#8F6BE8', '#1E1240', '2026-10-08 07:00+07'),
+    ('op-st01-starter-deck',     'STARTER_DECK',          'one-piece', 'ST01', 'Straw Hat Crew Starter Deck',                       'EN', 'op-st01-starter-deck',     '#E8473A', '#F2C94C', '2026-09-25 07:00+07'),
+    -- Yu-Gi-Oh!
+    ('ygo-ra02-booster-box',     'BOOSTER_BOX',           'yugioh',    'RA02', '25th Anniversary Rarity Collection II Booster Box', 'EN', 'ygo-ra02-booster-box',     '#C9A227', '#1C1C1C', '2026-11-07 07:00+07'),
+    ('ygo-lob-25th-booster-box', 'BOOSTER_BOX',           'yugioh',    'LOB',  'Legend of Blue Eyes 25th Anniversary Booster Box',  'EN', 'ygo-lob-25th-booster-box', '#5CA8F0', '#0F1F4A', '2026-10-21 07:00+07'),
+    -- Magic: The Gathering
+    ('mtg-blb-play-booster-box', 'PLAY_BOOSTER_BOX',      'mtg',       'BLB',  'Bloomburrow Play Booster Box',                      'EN', 'mtg-blb-play-booster-box', '#9BD67A', '#3A6B2A', '2026-11-08 07:00+07'),
+    ('mtg-mh3-collector-box',    'COLLECTOR_BOOSTER_BOX', 'mtg',       'MH3',  'Modern Horizons 3 Collector Booster Box',           'EN', 'mtg-mh3-collector-box',    '#6B4AE8', '#120A33', '2026-11-19 07:00+07'),
+    ('mtg-m10-booster-pack',     'BOOSTER_PACK',          'mtg',       'M10',  'Magic 2010 Booster Pack',                           'EN', 'mtg-m10-booster-pack',     '#E8A33A', '#3A1A0A', '2026-10-13 07:00+07')
+) AS v(id, type_code, game, set_code, name, language, print_group, art_from, art_to, created_at);
 
--- ---------------------------------------------------------------------
--- 3. LỊCH SỬ KHO: NHẬP HÀNG, TÁCH BOX
--- ---------------------------------------------------------------------
-
--- Nhập đầu kỳ đúng bằng stock vừa khai báo; giá vốn mẫu = 70% giá bán, làm tròn nghìn.
-INSERT INTO inventory_transactions (product_id, type, quantity, unit_cost, note, created_at)
-SELECT id, 'PURCHASE'::inv_txn_type, stock, round(price * 0.7, -3), 'Nhập hàng đầu kỳ', '2026-11-20 09:00+07'::timestamptz
-FROM products
-WHERE stock > 0;
-
--- Tách 1 box Surging Sparks ra 36 pack bán lẻ
-INSERT INTO inventory_transactions (product_id, type, quantity, note, created_at)
-SELECT id, 'BREAK_OUT'::inv_txn_type, -1, 'Tách 1 box ra pack lẻ', '2026-12-02 10:00+07'::timestamptz
-FROM products WHERE sku = 'PKM-SV08-BOX'
-UNION ALL
-SELECT contains_product_id, 'BREAK_IN'::inv_txn_type, contains_quantity, 'Tách 1 box ra pack lẻ', '2026-12-02 10:00+07'::timestamptz
-FROM products WHERE sku = 'PKM-SV08-BOX';
-
--- ---------------------------------------------------------------------
--- 4. ĐƠN HÀNG MẪU (khách vãng lai: user_id NULL)
--- ---------------------------------------------------------------------
-
--- subtotal / total tính lại từ order_items ngay bên dưới
-INSERT INTO orders (order_code, status, ship_name, ship_phone, ship_address, subtotal, shipping_fee, total,
-                    payment_method, payment_status, paid_at, note, created_at) VALUES
-    ('DH0001', 'COMPLETED', 'Nguyễn Minh Anh',  '0900000101', '12 Đường số 3, Phường 5, Quận 3, TP. Hồ Chí Minh',
-     0, 30000, 0, 'COD',   'PAID',     '2026-12-04 15:30+07', NULL,                                     '2026-12-01 09:12+07'),
-    ('DH0002', 'COMPLETED', 'Hoàng Đức Thịnh',  '0900000102', '45 Ngõ 8, Phường Dịch Vọng, Quận Cầu Giấy, Hà Nội',
-     0, 30000, 0, 'BANK',  'PAID',     '2026-12-02 20:05+07', 'Gói pack trong hộp cứng giúp mình.',     '2026-12-02 19:48+07'),
-    ('DH0003', 'SHIPPING',  'Bùi Khánh Linh',   '0900000103', '7 Đường số 10, Phường An Phú, TP. Thủ Đức, TP. Hồ Chí Minh',
-     0, 30000, 0, 'VNPAY', 'PAID',     '2026-12-09 11:02+07', NULL,                                     '2026-12-09 11:00+07'),
-    ('DH0004', 'PAID',      'Ngô Bảo Ngọc',     '0900000104', '88 Đường số 2, Phường Hòa Cường, Quận Hải Châu, Đà Nẵng',
-     0, 30000, 0, 'MOMO',  'PAID',     '2026-12-11 21:17+07', NULL,                                     '2026-12-11 21:15+07'),
-    ('DH0005', 'PENDING',   'Dương Thành Long', '0900000105', '23 Đường số 5, Phường Tân Định, Quận 1, TP. Hồ Chí Minh',
-     0, 30000, 0, 'COD',   'UNPAID',   NULL,                  'Gọi trước khi giao.',                    '2026-12-12 18:40+07'),
-    ('DH0006', 'CANCELLED', 'Phan Nhật Minh',   '0900000106', '5 Ngõ 12, Phường Láng Thượng, Quận Đống Đa, Hà Nội',
-     0, 30000, 0, 'BANK',  'UNPAID',   NULL,                  'Hủy: quá hạn chuyển khoản.',             '2026-12-05 08:30+07'),
-    ('DH0007', 'REFUNDED',  'Vũ Thảo Vy',       '0900000107', '19 Đường số 7, Phường Ninh Kiều, Cần Thơ',
-     0, 30000, 0, 'BANK',  'REFUNDED', '2026-12-03 14:10+07', 'Khách đổi ý trong 7 ngày, thẻ còn nguyên.', '2026-12-03 14:00+07'),
-    ('DH0008', 'COMPLETED', 'Mai Anh Thư',      '0900000108', '31 Đường số 4, Phường Lê Chân, Hải Phòng',
-     0, 30000, 0, 'COD',   'PAID',     '2026-12-08 17:45+07', NULL,                                     '2026-12-06 10:20+07');
-
--- Tên và giá chụp từ sản phẩm lúc mua
-INSERT INTO order_items (order_id, product_id, product_name, unit_price, quantity)
-SELECT o.id, p.id, p.name, p.price, v.quantity
+-- 2d. Phụ kiện dùng chung mọi game: set_id NULL.
+INSERT INTO products (id, type_id, name, language, print_group, art_from, art_to, created_at)
+SELECT v.id, (SELECT id FROM product_types WHERE code = v.type_code),
+       v.name, v.language::card_language, v.print_group, v.art_from, v.art_to, v.created_at::timestamptz
 FROM (VALUES
-    ('DH0001', 'PKM-SV08-238-NM',      1),
-    ('DH0001', 'ACC-SLEEVE-MATTE-100', 1),
-    ('DH0002', 'PKM-SV08-PACK',        6),
-    ('DH0003', 'PKM-MEW-199-NM',       1),
-    ('DH0003', 'ACC-TOPLOADER-35PT',   2),
-    ('DH0004', 'YGO-MRD-138-LP',       1),
-    ('DH0004', 'YGO-LOB-119-LP',       2),
-    ('DH0005', 'MTG-LTR-246-NM',       1),
-    ('DH0005', 'MTG-MH2-267-NM',       4),
-    ('DH0006', 'PKM-PRE-161-NM',       1),
-    ('DH0007', 'PKM-SV08-239-NM',      1),
-    ('DH0008', 'OP-OP01-047-NM',       1),
-    ('DH0008', 'PKM-SV2A-BOX-JP',      1)
-) AS v(order_code, sku, quantity)
-JOIN orders   o ON o.order_code = v.order_code
-JOIN products p ON p.sku = v.sku;
+    ('acc-sleeve-matte-100', 'SLV', 'Sleeve nhám 66×91 mm (100 cái)',                'EN', 'acc-sleeve-matte-100', '#2B2B2B', '#111111', '2026-11-05 07:00+07'),
+    ('acc-toploader-35pt',   'TPL', 'Toploader 35pt (25 cái)',                       'EN', 'acc-toploader-35pt',   '#DADADA', '#9C9C9C', '2026-11-05 07:00+07'),
+    ('acc-binder-9-pocket',  'BND', 'Binder 9 ô, chứa 360 thẻ',                      'EN', 'acc-binder-9-pocket',  '#FF6B1A', '#7A2E05', '2026-11-05 07:00+07'),
+    ('acc-sleeve-gloss-100', 'SLV', 'Sleeve bóng 66×91 mm (100 cái)',                'EN', 'acc-sleeve-gloss-100', '#1F4E9A', '#0B1E40', '2026-11-05 07:00+07'),
+    ('acc-sleeve-small-60',  'SLV', 'Sleeve cỡ nhỏ 62×89 mm cho Yu-Gi-Oh! (60 cái)', 'EN', 'acc-sleeve-small-60',  '#6B46C1', '#24124F', '2026-11-05 07:00+07'),
+    ('acc-sleeve-inner-100', 'SLV', 'Sleeve lót trong 64×89 mm (100 cái)',           'EN', 'acc-sleeve-inner-100', '#F4F4F4', '#BDBDBD', '2026-10-20 07:00+07'),
+    ('acc-penny-sleeve-100', 'SLV', 'Penny sleeve (100 cái)',                        'EN', 'acc-penny-sleeve-100', '#E6E6E6', '#A8A8A8', '2026-10-20 07:00+07'),
+    ('acc-toploader-55pt',   'TPL', 'Toploader dày 55pt (25 cái)',                   'EN', 'acc-toploader-55pt',   '#CFCFCF', '#8A8A8A', '2026-11-05 07:00+07'),
+    ('acc-magnetic-35pt',    'MGH', 'Hộp nam châm one-touch 35pt',                   'EN', 'acc-magnetic-35pt',    '#BFE3F5', '#5A8FAF', '2026-11-18 07:00+07'),
+    ('acc-card-saver-50',    'SVR', 'Card Saver I, gửi chấm điểm (50 cái)',          'EN', 'acc-card-saver-50',    '#E0E0E0', '#9A9A9A', '2026-11-18 07:00+07'),
+    ('acc-binder-4-pocket',  'BND', 'Binder 4 ô, chứa 160 thẻ',                      'EN', 'acc-binder-4-pocket',  '#2F6B3F', '#0F2A17', '2026-10-28 07:00+07'),
+    ('acc-playmat-60x35',    'PMT', 'Playmat cao su 60×35 cm',                       'EN', 'acc-playmat-60x35',    '#2E4A3A', '#0F1F17', '2026-11-30 07:00+07'),
+    ('acc-deck-box-100',     'DBX', 'Deck box chứa 100 thẻ có sleeve',               'EN', 'acc-deck-box-100',     '#C8312B', '#4A0F0C', '2026-11-30 07:00+07'),
+    ('acc-storage-box-800',  'BOX', 'Hộp giấy đựng 800 thẻ',                         'EN', 'acc-storage-box-800',  '#F2F2F2', '#C4C4C4', '2026-10-20 07:00+07')
+) AS v(id, type_code, name, language, print_group, art_from, art_to, created_at);
 
-UPDATE orders o
-SET subtotal = i.amount,
-    total    = i.amount + o.shipping_fee
-FROM (
-    SELECT order_id, SUM(unit_price * quantity) AS amount
-    FROM order_items
-    GROUP BY order_id
-) i
-WHERE i.order_id = o.id;
+-- Thẻ lẻ: mỗi tình trạng 1 dòng (giá theo tỉ lệ so với NM); seal / phụ kiện / slab: 1 dòng, condition NULL.
+-- stock 0 = đã bán hết (vẫn hiện trên web). Listing đang được đơn pending giữ:
+-- reserved = số lượng đang giữ, stock = tồn mẫu + reserved
+-- (l-pkm-mew-150-nm, l-pkm-paf-131-nm, l-pkm-sv08-238-psa10, l-op-op09-118-nm, l-ygo-qccu-005-jp-nm, l-mtg-mh3-038-nm, l-acc-toploader-55pt).
+-- Riêng slab l-pkm-sv08-238-psa10: chỉ có 1 lá (1 số cert) nên stock 1, reserved 1 (web hiện hết hàng tới khi đơn CV261209-033 bị hủy).
+INSERT INTO listings (id, product_id, condition, price, stock, reserved) VALUES
+    -- Pokémon
+    ('l-pkm-sv08-238-nm',          'pkm-sv08-238',             'NM',  3500000,  2,   0),
+    ('l-pkm-sv08-238-lp',          'pkm-sv08-238',             'LP',  2900000,  1,   0),
+    ('l-pkm-sv08-238-mp',          'pkm-sv08-238',             'MP',  2400000,  0,   0),
+    ('l-pkm-sv8-132-nm',           'pkm-sv8-132-jp',           'NM',  2600000,  3,   0),
+    ('l-pkm-obf-223-nm',           'pkm-obf-223',              'NM',  4200000,  1,   0),
+    ('l-pkm-obf-223-lp',           'pkm-obf-223',              'LP',  3600000,  2,   0),
+    ('l-pkm-obf-223-psa10',        'pkm-obf-223-psa10',        NULL,  12500000, 1,   0),
+    ('l-pkm-evs-215-nm',           'pkm-evs-215',              'NM',  42000000, 1,   0),
+    ('l-pkm-evs-215-lp',           'pkm-evs-215',              'LP',  35000000, 0,   0),
+    ('l-pkm-sv08-bb',              'pkm-sv08-booster-box',     NULL,  4600000,  3,   0),
+    ('l-pkm-pre-etb',              'pkm-pre-etb',              NULL,  2400000,  2,   0),
+    ('l-pkm-stt-bb',               'pkm-stt-booster-box',      NULL,  2890000,  30,  0),
+    ('l-pkm-sv08-239-nm',          'pkm-sv08-239',             'NM',  1350000,  2,   0),
+    ('l-pkm-sv08-239-lp',          'pkm-sv08-239',             'LP',  1150000,  1,   0),
+    ('l-pkm-sv08-242-nm',          'pkm-sv08-242',             'NM',  420000,   4,   0),
+    ('l-pkm-sv08-247-nm',          'pkm-sv08-247',             'NM',  1050000,  1,   0),
+    ('l-pkm-sv08-057-nm',          'pkm-sv08-057',             'NM',  95000,    9,   0),
+    ('l-pkm-sv08-057-lp',          'pkm-sv08-057',             'LP',  81000,    4,   0),
+    ('l-pkm-sv08-076-nm',          'pkm-sv08-076',             'NM',  12000,    18,  0),
+    ('l-pkm-sv08-076-lp',          'pkm-sv08-076',             'LP',  10000,    6,   0),
+    ('l-pkm-pre-161-nm',           'pkm-pre-161',              'NM',  24500000, 1,   0),
+    ('l-pkm-pre-161-lp',           'pkm-pre-161',              'LP',  20850000, 0,   0),
+    ('l-pkm-pre-156-nm',           'pkm-pre-156',              'NM',  6400000,  1,   0),
+    ('l-pkm-pre-156-lp',           'pkm-pre-156',              'LP',  5450000,  1,   0),
+    ('l-pkm-pre-155-nm',           'pkm-pre-155',              'NM',  8900000,  1,   0),
+    ('l-pkm-pre-144-nm',           'pkm-pre-144',              'NM',  3900000,  0,   0),
+    ('l-pkm-pre-144-lp',           'pkm-pre-144',              'LP',  3300000,  1,   0),
+    ('l-pkm-pre-167-nm',           'pkm-pre-167',              'NM',  2200000,  2,   0),
+    ('l-pkm-pre-074-nm',           'pkm-pre-074',              'NM',  18000,    30,  0),
+    ('l-pkm-pre-074-lp',           'pkm-pre-074',              'LP',  15000,    12,  0),
+    ('l-pkm-pre-074-mp',           'pkm-pre-074',              'MP',  13000,    5,   0),
+    ('l-pkm-mew-199-nm',           'pkm-mew-199',              'NM',  3300000,  2,   0),
+    ('l-pkm-mew-199-lp',           'pkm-mew-199',              'LP',  2800000,  1,   0),
+    ('l-pkm-mew-205-nm',           'pkm-mew-205',              'NM',  1150000,  3,   0),
+    ('l-pkm-mew-201-nm',           'pkm-mew-201',              'NM',  1250000,  1,   0),
+    ('l-pkm-mew-201-lp',           'pkm-mew-201',              'LP',  1060000,  1,   0),
+    ('l-pkm-mew-198-nm',           'pkm-mew-198',              'NM',  1450000,  2,   0),
+    ('l-pkm-mew-200-nm',           'pkm-mew-200',              'NM',  1550000,  1,   0),
+    ('l-pkm-mew-200-lp',           'pkm-mew-200',              'LP',  1320000,  2,   0),
+    ('l-pkm-mew-203-nm',           'pkm-mew-203',              'NM',  2100000,  1,   0),
+    ('l-pkm-mew-166-nm',           'pkm-mew-166',              'NM',  420000,   3,   0),
+    ('l-pkm-mew-166-lp',           'pkm-mew-166',              'LP',  360000,   1,   0),
+    ('l-pkm-mew-150-nm',           'pkm-mew-150',              'NM',  45000,    7,   1),
+    ('l-pkm-mew-150-lp',           'pkm-mew-150',              'LP',  38000,    3,   0),
+    ('l-pkm-mew-025-nm',           'pkm-mew-025',              'NM',  15000,    24,  0),
+    ('l-pkm-mew-025-lp',           'pkm-mew-025',              'LP',  13000,    10,  0),
+    ('l-pkm-mew-025-mp',           'pkm-mew-025',              'MP',  11000,    4,   0),
+    ('l-pkm-mew-143-nm',           'pkm-mew-143',              'NM',  10000,    15,  0),
+    ('l-pkm-mew-143-lp',           'pkm-mew-143',              'LP',  9000,     5,   0),
+    ('l-pkm-paf-234-nm',           'pkm-paf-234',              'NM',  2750000,  1,   0),
+    ('l-pkm-paf-234-lp',           'pkm-paf-234',              'LP',  2350000,  1,   0),
+    ('l-pkm-paf-232-nm',           'pkm-paf-232',              'NM',  1650000,  2,   0),
+    ('l-pkm-paf-131-nm',           'pkm-paf-131',              'NM',  120000,   7,   2),
+    ('l-pkm-paf-131-lp',           'pkm-paf-131',              'LP',  102000,   2,   0),
+    ('l-pkm-twm-214-nm',           'pkm-twm-214',              'NM',  2350000,  1,   0),
+    ('l-pkm-twm-214-lp',           'pkm-twm-214',              'LP',  2000000,  1,   0),
+    ('l-pkm-twm-216-nm',           'pkm-twm-216',              'NM',  780000,   2,   0),
+    ('l-pkm-evs-218-nm',           'pkm-evs-218',              'NM',  21500000, 0,   0),
+    ('l-pkm-evs-218-lp',           'pkm-evs-218',              'LP',  18300000, 1,   0),
+    ('l-pkm-evs-212-nm',           'pkm-evs-212',              'NM',  8800000,  1,   0),
+    ('l-pkm-evs-209-nm',           'pkm-evs-209',              'NM',  6200000,  1,   0),
+    ('l-pkm-evs-209-lp',           'pkm-evs-209',              'LP',  5250000,  1,   0),
+    ('l-pkm-evs-192-lp',           'pkm-evs-192',              'LP',  4600000,  1,   0),
+    ('l-pkm-evs-192-mp',           'pkm-evs-192',              'MP',  3800000,  1,   0),
+    ('l-pkm-bs-002-lp',            'pkm-bs-002',               'LP',  3050000,  1,   0),
+    ('l-pkm-bs-002-mp',            'pkm-bs-002',               'MP',  2500000,  2,   0),
+    ('l-pkm-bs-002-hp',            'pkm-bs-002',               'HP',  1800000,  1,   0),
+    ('l-pkm-bs-058-lp',            'pkm-bs-058',               'LP',  136000,   2,   0),
+    ('l-pkm-bs-058-mp',            'pkm-bs-058',               'MP',  112000,   3,   0),
+    ('l-pkm-bs-058-hp',            'pkm-bs-058',               'HP',  80000,    2,   0),
+    ('l-pkm-bs-058-dmg',           'pkm-bs-058',               'DMG', 48000,    1,   0),
+    ('l-pkm-sv2a-201-jp-nm',       'pkm-sv2a-201-jp',          'NM',  2300000,  2,   0),
+    ('l-pkm-sv8a-217-jp-nm',       'pkm-sv8a-217-jp',          'NM',  13500000, 1,   0),
+    ('l-pkm-s6a-095-jp-nm',        'pkm-s6a-095-jp',           'NM',  29000000, 1,   0),
+    ('l-pkm-evs-215-psa10',        'pkm-evs-215-psa10',        NULL,  92000000, 1,   0),
+    ('l-pkm-bs-004-psa8',          'pkm-bs-004-psa8',          NULL,  33000000, 1,   0),
+    ('l-pkm-pre-161-bgs95',        'pkm-pre-161-bgs95',        NULL,  31000000, 1,   0),
+    ('l-pkm-mew-199-cgc10',        'pkm-mew-199-cgc10',        NULL,  8600000,  1,   0),
+    ('l-pkm-sv08-238-psa10',       'pkm-sv08-238-psa10',       NULL,  6900000,  1,   1),
+    ('l-pkm-evs-218-psa9',         'pkm-evs-218-psa9',         NULL,  27500000, 0,   0),
+    ('l-pkm-sv08-booster-pack',    'pkm-sv08-booster-pack',    NULL,  125000,   48,  0),
+    ('l-pkm-mew-booster-bundle',   'pkm-mew-booster-bundle',   NULL,  1350000,  5,   0),
+    ('l-pkm-mew-etb',              'pkm-mew-etb',              NULL,  1950000,  2,   0),
+    ('l-pkm-pre-booster-bundle',   'pkm-pre-booster-bundle',   NULL,  1650000,  0,   0),
+    ('l-pkm-sv2a-booster-box-jp',  'pkm-sv2a-booster-box-jp',  NULL,  3800000,  2,   0),
+    ('l-pkm-stt-etb',              'pkm-stt-etb',              NULL,  1550000,  20,  0),
+    -- One Piece
+    ('l-op-op01-024-nm',           'op-op01-024',              'NM',  1450000,  0,   0),
+    ('l-op-op01-024-lp',           'op-op01-024',              'LP',  1200000,  0,   0),
+    ('l-op-op01-025-nm',           'op-op01-025',              'NM',  650000,   4,   0),
+    ('l-op-op01-120-nm',           'op-op01-120',              'NM',  2100000,  1,   0),
+    ('l-op-op01-001-nm',           'op-op01-001',              'NM',  60000,    8,   0),
+    ('l-op-op01-001-lp',           'op-op01-001',              'LP',  51000,    2,   0),
+    ('l-op-op01-047-nm',           'op-op01-047',              'NM',  190000,   3,   0),
+    ('l-op-op01-047-lp',           'op-op01-047',              'LP',  162000,   2,   0),
+    ('l-op-op01-016-nm',           'op-op01-016',              'NM',  35000,    10,  0),
+    ('l-op-op01-016-lp',           'op-op01-016',              'LP',  30000,    4,   0),
+    ('l-op-op01-094-nm',           'op-op01-094',              'NM',  260000,   2,   0),
+    ('l-op-op01-121-nm',           'op-op01-121',              'NM',  1300000,  1,   0),
+    ('l-op-op01-121-lp',           'op-op01-121',              'LP',  1110000,  1,   0),
+    ('l-op-op01-004-nm',           'op-op01-004',              'NM',  8000,     20,  0),
+    ('l-op-op01-004-lp',           'op-op01-004',              'LP',  7000,     8,   0),
+    ('l-op-op01-015-nm',           'op-op01-015',              'NM',  5000,     32,  0),
+    ('l-op-op01-015-lp',           'op-op01-015',              'LP',  4000,     10,  0),
+    ('l-op-op01-015-mp',           'op-op01-015',              'MP',  4000,     3,   0),
+    ('l-op-op01-120-cn-nm',        'op-op01-120-cn',           'NM',  950000,   2,   0),
+    ('l-op-op05-119-nm',           'op-op05-119',              'NM',  6600000,  1,   0),
+    ('l-op-op05-119-lp',           'op-op05-119',              'LP',  5600000,  1,   0),
+    ('l-op-op05-119-jp-nm',        'op-op05-119-jp',           'NM',  5300000,  2,   0),
+    ('l-op-op05-119-cn-nm',        'op-op05-119-cn',           'NM',  2450000,  1,   0),
+    ('l-op-op05-060-nm',           'op-op05-060',              'NM',  45000,    7,   0),
+    ('l-op-op05-060-lp',           'op-op05-060',              'LP',  38000,    3,   0),
+    ('l-op-op06-118-nm',           'op-op06-118',              'NM',  3800000,  1,   0),
+    ('l-op-op06-022-nm',           'op-op06-022',              'NM',  55000,    5,   0),
+    ('l-op-op07-051-nm',           'op-op07-051',              'NM',  470000,   3,   0),
+    ('l-op-op07-051-lp',           'op-op07-051',              'LP',  400000,   1,   0),
+    ('l-op-op09-001-nm',           'op-op09-001',              'NM',  70000,    6,   0),
+    ('l-op-op09-118-nm',           'op-op09-118',              'NM',  4100000,  2,   1),
+    ('l-op-op09-118-lp',           'op-op09-118',              'LP',  3500000,  0,   0),
+    ('l-op-op05-119-psa10',        'op-op05-119-psa10',        NULL,  18500000, 1,   0),
+    ('l-op-op01-120-bgs95',        'op-op01-120-bgs95',        NULL,  6200000,  1,   0),
+    ('l-op-op09-booster-box-jp',   'op-op09-booster-box-jp',   NULL,  2650000,  4,   0),
+    ('l-op-op07-booster-box',      'op-op07-booster-box',      NULL,  2900000,  2,   0),
+    ('l-op-op05-booster-pack-jp',  'op-op05-booster-pack-jp',  NULL,  110000,   0,   0),
+    ('l-op-st01-starter-deck',     'op-st01-starter-deck',     NULL,  290000,   12,  0),
+    -- Yu-Gi-Oh!
+    ('l-ygo-lob-005-lp',           'ygo-lob-005',              'LP',  1100000,  2,   0),
+    ('l-ygo-lob-005-mp',           'ygo-lob-005',              'MP',  850000,   5,   0),
+    ('l-ygo-lob-005-psa8',         'ygo-lob-005-psa8',         NULL,  9800000,  1,   0),
+    ('l-ygo-lob-001-lp',           'ygo-lob-001',              'LP',  1900000,  1,   0),
+    ('l-ygo-lob-001-hp',           'ygo-lob-001',              'HP',  950000,   2,   0),
+    ('l-ygo-lob-070-lp',           'ygo-lob-070',              'LP',  1450000,  1,   0),
+    ('l-ygo-lob-070-mp',           'ygo-lob-070',              'MP',  1190000,  2,   0),
+    ('l-ygo-lob-070-dmg',          'ygo-lob-070',              'DMG', 510000,   1,   0),
+    ('l-ygo-lob-124-lp',           'ygo-lob-124',              'LP',  2150000,  1,   0),
+    ('l-ygo-lob-124-hp',           'ygo-lob-124',              'HP',  1250000,  1,   0),
+    ('l-ygo-lob-006-nm',           'ygo-lob-006',              'NM',  480000,   1,   0),
+    ('l-ygo-lob-006-lp',           'ygo-lob-006',              'LP',  410000,   2,   0),
+    ('l-ygo-lob-006-mp',           'ygo-lob-006',              'MP',  340000,   1,   0),
+    ('l-ygo-lob-119-lp',           'ygo-lob-119',              'LP',  136000,   3,   0),
+    ('l-ygo-lob-119-mp',           'ygo-lob-119',              'MP',  112000,   4,   0),
+    ('l-ygo-lob-119-hp',           'ygo-lob-119',              'HP',  80000,    2,   0),
+    ('l-ygo-lob-118-lp',           'ygo-lob-118',              'LP',  300000,   2,   0),
+    ('l-ygo-lob-118-mp',           'ygo-lob-118',              'MP',  240000,   1,   0),
+    ('l-ygo-mrd-138-lp',           'ygo-mrd-138',              'LP',  550000,   1,   0),
+    ('l-ygo-mrd-138-mp',           'ygo-mrd-138',              'MP',  460000,   3,   0),
+    ('l-ygo-macr-036-nm',          'ygo-macr-036',             'NM',  520000,   2,   0),
+    ('l-ygo-macr-036-lp',          'ygo-macr-036',             'LP',  440000,   2,   0),
+    ('l-ygo-ra01-008-qcsr-nm',     'ygo-ra01-008-qcsr',        'NM',  1250000,  1,   0),
+    ('l-ygo-ra01-008-sr-nm',       'ygo-ra01-008-sr',          'NM',  28000,    16,  0),
+    ('l-ygo-ra01-008-sr-lp',       'ygo-ra01-008-sr',          'LP',  24000,    4,   0),
+    ('l-ygo-ra01-054-nm',          'ygo-ra01-054',             'NM',  680000,   2,   0),
+    ('l-ygo-qccu-001-jp-nm',       'ygo-qccu-001-jp',          'NM',  3400000,  1,   0),
+    ('l-ygo-qccu-005-jp-nm',       'ygo-qccu-005-jp',          'NM',  2800000,  2,   1),
+    ('l-ygo-qccu-005-jp-lp',       'ygo-qccu-005-jp',          'LP',  2400000,  1,   0),
+    ('l-ygo-lob-001-psa7',         'ygo-lob-001-psa7',         NULL,  18000000, 1,   0),
+    ('l-ygo-macr-036-psa10',       'ygo-macr-036-psa10',       NULL,  2200000,  1,   0),
+    ('l-ygo-lob-070-cgc85',        'ygo-lob-070-cgc85',        NULL,  7400000,  0,   0),
+    ('l-ygo-ra02-booster-box',     'ygo-ra02-booster-box',     NULL,  2150000,  3,   0),
+    ('l-ygo-lob-25th-booster-box', 'ygo-lob-25th-booster-box', NULL,  1850000,  5,   0),
+    -- Magic: The Gathering
+    ('l-mtg-m10-146-nm',           'mtg-m10-146',              'NM',  90000,    12,  0),
+    ('l-mtg-m10-146-lp',           'mtg-m10-146',              'LP',  70000,    8,   0),
+    ('l-mtg-dmu-107-nm',           'mtg-dmu-107',              'NM',  1800000,  2,   0),
+    ('l-mtg-ltr-246-nm',           'mtg-ltr-246',              'NM',  1750000,  2,   0),
+    ('l-mtg-ltr-246-lp',           'mtg-ltr-246',              'LP',  1490000,  1,   0),
+    ('l-mtg-ltr-103-nm',           'mtg-ltr-103',              'NM',  720000,   3,   0),
+    ('l-mtg-ltr-103-lp',           'mtg-ltr-103',              'LP',  610000,   2,   0),
+    ('l-mtg-mh2-138-nm',           'mtg-mh2-138',              'NM',  1400000,  1,   0),
+    ('l-mtg-mh2-138-lp',           'mtg-mh2-138',              'LP',  1190000,  2,   0),
+    ('l-mtg-mh2-267-nm',           'mtg-mh2-267',              'NM',  22000,    14,  0),
+    ('l-mtg-mh2-267-lp',           'mtg-mh2-267',              'LP',  19000,    6,   0),
+    ('l-mtg-mh2-032-nm',           'mtg-mh2-032',              'NM',  690000,   2,   0),
+    ('l-mtg-mh3-199-nm',           'mtg-mh3-199',              'NM',  290000,   4,   0),
+    ('l-mtg-mh3-199-lp',           'mtg-mh3-199',              'LP',  250000,   1,   0),
+    ('l-mtg-mh3-038-nm',           'mtg-mh3-038',              'NM',  980000,   2,   1),
+    ('l-mtg-mh3-038-lp',           'mtg-mh3-038',              'LP',  830000,   1,   0),
+    ('l-mtg-neo-141-nm',           'mtg-neo-141',              'NM',  460000,   2,   0),
+    ('l-mtg-neo-141-lp',           'mtg-neo-141',              'LP',  390000,   3,   0),
+    ('l-mtg-dmu-168-nm',           'mtg-dmu-168',              'NM',  6000,     40,  0),
+    ('l-mtg-dmu-168-lp',           'mtg-dmu-168',              'LP',  5000,     12,  0),
+    ('l-mtg-sta-010-nm',           'mtg-sta-010',              'NM',  75000,    8,   0),
+    ('l-mtg-sta-010-lp',           'mtg-sta-010',              'LP',  64000,    3,   0),
+    ('l-mtg-sta-010-jp-nm',        'mtg-sta-010-jp',           'NM',  340000,   2,   0),
+    ('l-mtg-sta-042-nm',           'mtg-sta-042',              'NM',  120000,   5,   0),
+    ('l-mtg-sta-042-lp',           'mtg-sta-042',              'LP',  102000,   2,   0),
+    ('l-mtg-c21-263-nm',           'mtg-c21-263',              'NM',  40000,    18,  0),
+    ('l-mtg-c21-263-lp',           'mtg-c21-263',              'LP',  34000,    6,   0),
+    ('l-mtg-c21-263-mp',           'mtg-c21-263',              'MP',  28000,    2,   0),
+    ('l-mtg-mh2-138-psa10',        'mtg-mh2-138-psa10',        NULL,  4600000,  1,   0),
+    ('l-mtg-m10-146-cgc95',        'mtg-m10-146-cgc95',        NULL,  480000,   1,   0),
+    ('l-mtg-blb-play-booster-box', 'mtg-blb-play-booster-box', NULL,  3650000,  3,   0),
+    ('l-mtg-mh3-collector-box',    'mtg-mh3-collector-box',    NULL,  9400000,  1,   0),
+    ('l-mtg-m10-booster-pack',     'mtg-m10-booster-pack',     NULL,  1100000,  2,   0),
+    -- Phụ kiện
+    ('l-acc-sleeve',               'acc-sleeve-matte-100',     NULL,  120000,   40,  0),
+    ('l-acc-toploader',            'acc-toploader-35pt',       NULL,  45000,    60,  0),
+    ('l-acc-binder',               'acc-binder-9-pocket',      NULL,  390000,   6,   0),
+    ('l-acc-sleeve-gloss-100',     'acc-sleeve-gloss-100',     NULL,  110000,   35,  0),
+    ('l-acc-sleeve-small-60',      'acc-sleeve-small-60',      NULL,  95000,    22,  0),
+    ('l-acc-sleeve-inner-100',     'acc-sleeve-inner-100',     NULL,  60000,    50,  0),
+    ('l-acc-penny-sleeve-100',     'acc-penny-sleeve-100',     NULL,  25000,    120, 0),
+    ('l-acc-toploader-55pt',       'acc-toploader-55pt',       NULL,  65000,    31,  1),
+    ('l-acc-magnetic-35pt',        'acc-magnetic-35pt',        NULL,  45000,    0,   0),
+    ('l-acc-card-saver-50',        'acc-card-saver-50',        NULL,  95000,    18,  0),
+    ('l-acc-binder-4-pocket',      'acc-binder-4-pocket',      NULL,  220000,   9,   0),
+    ('l-acc-playmat-60x35',        'acc-playmat-60x35',        NULL,  350000,   7,   0),
+    ('l-acc-deck-box-100',         'acc-deck-box-100',         NULL,  180000,   14,  0),
+    ('l-acc-storage-box-800',      'acc-storage-box-800',      NULL,  70000,    25,  0);
 
--- Đơn đã chốt thì trừ kho; đơn hoàn tiền trả hàng về kho
-INSERT INTO inventory_transactions (product_id, type, quantity, note, created_at)
-SELECT oi.product_id, 'SALE'::inv_txn_type, -oi.quantity, 'Đơn ' || o.order_code, o.created_at
-FROM order_items oi
-JOIN orders o ON o.id = oi.order_id
-WHERE o.status IN ('PAID', 'SHIPPING', 'COMPLETED', 'REFUNDED');
-
-INSERT INTO inventory_transactions (product_id, type, quantity, note, created_at)
-SELECT oi.product_id, 'RETURN'::inv_txn_type, oi.quantity, 'Hoàn đơn ' || o.order_code, o.created_at + INTERVAL '5 days'
-FROM order_items oi
-JOIN orders o ON o.id = oi.order_id
-WHERE o.status = 'REFUNDED';
+-- Giá theo tháng (ngày 1), 2026-07 – 2026-12. Hàng pre-order và phụ kiện không có lịch sử giá.
+INSERT INTO price_history (product_id, month, price) VALUES
+    ('pkm-sv08-238', '2026-07-01', 2750000), ('pkm-sv08-238', '2026-08-01', 2950000), ('pkm-sv08-238', '2026-09-01', 3150000), ('pkm-sv08-238', '2026-10-01', 3350000), ('pkm-sv08-238', '2026-11-01', 3550000), ('pkm-sv08-238', '2026-12-01', 3500000),
+    ('pkm-sv8-132-jp', '2026-07-01', 2400000), ('pkm-sv8-132-jp', '2026-08-01', 2450000), ('pkm-sv8-132-jp', '2026-09-01', 2500000), ('pkm-sv8-132-jp', '2026-10-01', 2650000), ('pkm-sv8-132-jp', '2026-11-01', 2700000), ('pkm-sv8-132-jp', '2026-12-01', 2600000),
+    ('pkm-obf-223', '2026-07-01', 4700000), ('pkm-obf-223', '2026-08-01', 4550000), ('pkm-obf-223', '2026-09-01', 4400000), ('pkm-obf-223', '2026-10-01', 4200000), ('pkm-obf-223', '2026-11-01', 4050000), ('pkm-obf-223', '2026-12-01', 4200000),
+    ('pkm-obf-223-psa10', '2026-07-01', 11250000), ('pkm-obf-223-psa10', '2026-08-01', 11650000), ('pkm-obf-223-psa10', '2026-09-01', 12000000), ('pkm-obf-223-psa10', '2026-10-01', 12250000), ('pkm-obf-223-psa10', '2026-11-01', 12650000), ('pkm-obf-223-psa10', '2026-12-01', 12500000),
+    ('pkm-evs-215', '2026-07-01', 36100000), ('pkm-evs-215', '2026-08-01', 37800000), ('pkm-evs-215', '2026-09-01', 39500000), ('pkm-evs-215', '2026-10-01', 40750000), ('pkm-evs-215', '2026-11-01', 41600000), ('pkm-evs-215', '2026-12-01', 42000000),
+    ('pkm-sv08-booster-box', '2026-07-01', 3900000), ('pkm-sv08-booster-box', '2026-08-01', 4150000), ('pkm-sv08-booster-box', '2026-09-01', 4300000), ('pkm-sv08-booster-box', '2026-10-01', 4450000), ('pkm-sv08-booster-box', '2026-11-01', 4550000), ('pkm-sv08-booster-box', '2026-12-01', 4600000),
+    ('pkm-pre-etb', '2026-07-01', 2900000), ('pkm-pre-etb', '2026-08-01', 2700000), ('pkm-pre-etb', '2026-09-01', 2550000), ('pkm-pre-etb', '2026-10-01', 2450000), ('pkm-pre-etb', '2026-11-01', 2400000), ('pkm-pre-etb', '2026-12-01', 2400000),
+    ('pkm-sv08-239', '2026-07-01', 1140000), ('pkm-sv08-239', '2026-08-01', 1160000), ('pkm-sv08-239', '2026-09-01', 1220000), ('pkm-sv08-239', '2026-10-01', 1260000), ('pkm-sv08-239', '2026-11-01', 1330000), ('pkm-sv08-239', '2026-12-01', 1350000),
+    ('pkm-sv08-242', '2026-07-01', 480000), ('pkm-sv08-242', '2026-08-01', 460000), ('pkm-sv08-242', '2026-09-01', 450000), ('pkm-sv08-242', '2026-10-01', 450000), ('pkm-sv08-242', '2026-11-01', 440000), ('pkm-sv08-242', '2026-12-01', 420000),
+    ('pkm-sv08-247', '2026-07-01', 960000), ('pkm-sv08-247', '2026-08-01', 970000), ('pkm-sv08-247', '2026-09-01', 1010000), ('pkm-sv08-247', '2026-10-01', 1030000), ('pkm-sv08-247', '2026-11-01', 1040000), ('pkm-sv08-247', '2026-12-01', 1050000),
+    ('pkm-sv08-057', '2026-07-01', 103000), ('pkm-sv08-057', '2026-08-01', 103000), ('pkm-sv08-057', '2026-09-01', 100000), ('pkm-sv08-057', '2026-10-01', 97000), ('pkm-sv08-057', '2026-11-01', 95000), ('pkm-sv08-057', '2026-12-01', 95000),
+    ('pkm-sv08-076', '2026-07-01', 12000), ('pkm-sv08-076', '2026-08-01', 12000), ('pkm-sv08-076', '2026-09-01', 12000), ('pkm-sv08-076', '2026-10-01', 12000), ('pkm-sv08-076', '2026-11-01', 12000), ('pkm-sv08-076', '2026-12-01', 12000),
+    ('pkm-pre-161', '2026-07-01', 18300000), ('pkm-pre-161', '2026-08-01', 19600000), ('pkm-pre-161', '2026-09-01', 20950000), ('pkm-pre-161', '2026-10-01', 22100000), ('pkm-pre-161', '2026-11-01', 23350000), ('pkm-pre-161', '2026-12-01', 24500000),
+    ('pkm-pre-156', '2026-07-01', 5750000), ('pkm-pre-156', '2026-08-01', 5950000), ('pkm-pre-156', '2026-09-01', 6050000), ('pkm-pre-156', '2026-10-01', 6050000), ('pkm-pre-156', '2026-11-01', 6200000), ('pkm-pre-156', '2026-12-01', 6400000),
+    ('pkm-pre-155', '2026-07-01', 7300000), ('pkm-pre-155', '2026-08-01', 7500000), ('pkm-pre-155', '2026-09-01', 7950000), ('pkm-pre-155', '2026-10-01', 8150000), ('pkm-pre-155', '2026-11-01', 8450000), ('pkm-pre-155', '2026-12-01', 8900000),
+    ('pkm-pre-144', '2026-07-01', 4150000), ('pkm-pre-144', '2026-08-01', 4150000), ('pkm-pre-144', '2026-09-01', 4100000), ('pkm-pre-144', '2026-10-01', 4000000), ('pkm-pre-144', '2026-11-01', 3900000), ('pkm-pre-144', '2026-12-01', 3900000),
+    ('pkm-pre-167', '2026-07-01', 2100000), ('pkm-pre-167', '2026-08-01', 2100000), ('pkm-pre-167', '2026-09-01', 2150000), ('pkm-pre-167', '2026-10-01', 2150000), ('pkm-pre-167', '2026-11-01', 2200000), ('pkm-pre-167', '2026-12-01', 2200000),
+    ('pkm-pre-074', '2026-07-01', 18000), ('pkm-pre-074', '2026-08-01', 18000), ('pkm-pre-074', '2026-09-01', 18000), ('pkm-pre-074', '2026-10-01', 18000), ('pkm-pre-074', '2026-11-01', 18000), ('pkm-pre-074', '2026-12-01', 18000),
+    ('pkm-mew-199', '2026-07-01', 2950000), ('pkm-mew-199', '2026-08-01', 3100000), ('pkm-mew-199', '2026-09-01', 3150000), ('pkm-mew-199', '2026-10-01', 3150000), ('pkm-mew-199', '2026-11-01', 3250000), ('pkm-mew-199', '2026-12-01', 3300000),
+    ('pkm-mew-205', '2026-07-01', 1210000), ('pkm-mew-205', '2026-08-01', 1220000), ('pkm-mew-205', '2026-09-01', 1200000), ('pkm-mew-205', '2026-10-01', 1170000), ('pkm-mew-205', '2026-11-01', 1160000), ('pkm-mew-205', '2026-12-01', 1150000),
+    ('pkm-mew-201', '2026-07-01', 1160000), ('pkm-mew-201', '2026-08-01', 1180000), ('pkm-mew-201', '2026-09-01', 1190000), ('pkm-mew-201', '2026-10-01', 1210000), ('pkm-mew-201', '2026-11-01', 1230000), ('pkm-mew-201', '2026-12-01', 1250000),
+    ('pkm-mew-198', '2026-07-01', 1390000), ('pkm-mew-198', '2026-08-01', 1400000), ('pkm-mew-198', '2026-09-01', 1430000), ('pkm-mew-198', '2026-10-01', 1430000), ('pkm-mew-198', '2026-11-01', 1440000), ('pkm-mew-198', '2026-12-01', 1450000),
+    ('pkm-mew-200', '2026-07-01', 1460000), ('pkm-mew-200', '2026-08-01', 1450000), ('pkm-mew-200', '2026-09-01', 1490000), ('pkm-mew-200', '2026-10-01', 1510000), ('pkm-mew-200', '2026-11-01', 1530000), ('pkm-mew-200', '2026-12-01', 1550000),
+    ('pkm-mew-203', '2026-07-01', 1830000), ('pkm-mew-203', '2026-08-01', 1880000), ('pkm-mew-203', '2026-09-01', 1920000), ('pkm-mew-203', '2026-10-01', 1980000), ('pkm-mew-203', '2026-11-01', 2050000), ('pkm-mew-203', '2026-12-01', 2100000),
+    ('pkm-mew-166', '2026-07-01', 360000), ('pkm-mew-166', '2026-08-01', 370000), ('pkm-mew-166', '2026-09-01', 380000), ('pkm-mew-166', '2026-10-01', 400000), ('pkm-mew-166', '2026-11-01', 400000), ('pkm-mew-166', '2026-12-01', 420000),
+    ('pkm-mew-150', '2026-07-01', 45000), ('pkm-mew-150', '2026-08-01', 46000), ('pkm-mew-150', '2026-09-01', 45000), ('pkm-mew-150', '2026-10-01', 46000), ('pkm-mew-150', '2026-11-01', 45000), ('pkm-mew-150', '2026-12-01', 45000),
+    ('pkm-mew-025', '2026-07-01', 15000), ('pkm-mew-025', '2026-08-01', 15000), ('pkm-mew-025', '2026-09-01', 15000), ('pkm-mew-025', '2026-10-01', 15000), ('pkm-mew-025', '2026-11-01', 15000), ('pkm-mew-025', '2026-12-01', 15000),
+    ('pkm-mew-143', '2026-07-01', 10000), ('pkm-mew-143', '2026-08-01', 10000), ('pkm-mew-143', '2026-09-01', 10000), ('pkm-mew-143', '2026-10-01', 10000), ('pkm-mew-143', '2026-11-01', 10000), ('pkm-mew-143', '2026-12-01', 10000),
+    ('pkm-paf-234', '2026-07-01', 2850000), ('pkm-paf-234', '2026-08-01', 2850000), ('pkm-paf-234', '2026-09-01', 2850000), ('pkm-paf-234', '2026-10-01', 2850000), ('pkm-paf-234', '2026-11-01', 2750000), ('pkm-paf-234', '2026-12-01', 2750000),
+    ('pkm-paf-232', '2026-07-01', 1620000), ('pkm-paf-232', '2026-08-01', 1610000), ('pkm-paf-232', '2026-09-01', 1610000), ('pkm-paf-232', '2026-10-01', 1660000), ('pkm-paf-232', '2026-11-01', 1640000), ('pkm-paf-232', '2026-12-01', 1650000),
+    ('pkm-paf-131', '2026-07-01', 120000), ('pkm-paf-131', '2026-08-01', 118000), ('pkm-paf-131', '2026-09-01', 120000), ('pkm-paf-131', '2026-10-01', 121000), ('pkm-paf-131', '2026-11-01', 122000), ('pkm-paf-131', '2026-12-01', 120000),
+    ('pkm-twm-214', '2026-07-01', 2750000), ('pkm-twm-214', '2026-08-01', 2700000), ('pkm-twm-214', '2026-09-01', 2600000), ('pkm-twm-214', '2026-10-01', 2500000), ('pkm-twm-214', '2026-11-01', 2400000), ('pkm-twm-214', '2026-12-01', 2350000),
+    ('pkm-twm-216', '2026-07-01', 870000), ('pkm-twm-216', '2026-08-01', 860000), ('pkm-twm-216', '2026-09-01', 840000), ('pkm-twm-216', '2026-10-01', 820000), ('pkm-twm-216', '2026-11-01', 780000), ('pkm-twm-216', '2026-12-01', 780000),
+    ('pkm-evs-218', '2026-07-01', 19700000), ('pkm-evs-218', '2026-08-01', 20150000), ('pkm-evs-218', '2026-09-01', 20800000), ('pkm-evs-218', '2026-10-01', 20950000), ('pkm-evs-218', '2026-11-01', 21450000), ('pkm-evs-218', '2026-12-01', 21500000),
+    ('pkm-evs-212', '2026-07-01', 8200000), ('pkm-evs-212', '2026-08-01', 8250000), ('pkm-evs-212', '2026-09-01', 8600000), ('pkm-evs-212', '2026-10-01', 8650000), ('pkm-evs-212', '2026-11-01', 8800000), ('pkm-evs-212', '2026-12-01', 8800000),
+    ('pkm-evs-209', '2026-07-01', 6000000), ('pkm-evs-209', '2026-08-01', 5950000), ('pkm-evs-209', '2026-09-01', 6050000), ('pkm-evs-209', '2026-10-01', 6250000), ('pkm-evs-209', '2026-11-01', 6300000), ('pkm-evs-209', '2026-12-01', 6200000),
+    ('pkm-evs-192', '2026-07-01', 5150000), ('pkm-evs-192', '2026-08-01', 5150000), ('pkm-evs-192', '2026-09-01', 5200000), ('pkm-evs-192', '2026-10-01', 5350000), ('pkm-evs-192', '2026-11-01', 5250000), ('pkm-evs-192', '2026-12-01', 5400000),
+    ('pkm-bs-002', '2026-07-01', 3350000), ('pkm-bs-002', '2026-08-01', 3350000), ('pkm-bs-002', '2026-09-01', 3500000), ('pkm-bs-002', '2026-10-01', 3500000), ('pkm-bs-002', '2026-11-01', 3500000), ('pkm-bs-002', '2026-12-01', 3600000),
+    ('pkm-bs-058', '2026-07-01', 160000), ('pkm-bs-058', '2026-08-01', 158000), ('pkm-bs-058', '2026-09-01', 163000), ('pkm-bs-058', '2026-10-01', 163000), ('pkm-bs-058', '2026-11-01', 160000), ('pkm-bs-058', '2026-12-01', 160000),
+    ('pkm-sv2a-201-jp', '2026-07-01', 2100000), ('pkm-sv2a-201-jp', '2026-08-01', 2100000), ('pkm-sv2a-201-jp', '2026-09-01', 2200000), ('pkm-sv2a-201-jp', '2026-10-01', 2200000), ('pkm-sv2a-201-jp', '2026-11-01', 2200000), ('pkm-sv2a-201-jp', '2026-12-01', 2300000),
+    ('pkm-sv8a-217-jp', '2026-07-01', 10550000), ('pkm-sv8a-217-jp', '2026-08-01', 10950000), ('pkm-sv8a-217-jp', '2026-09-01', 12000000), ('pkm-sv8a-217-jp', '2026-10-01', 12250000), ('pkm-sv8a-217-jp', '2026-11-01', 12850000), ('pkm-sv8a-217-jp', '2026-12-01', 13500000),
+    ('pkm-s6a-095-jp', '2026-07-01', 25900000), ('pkm-s6a-095-jp', '2026-08-01', 27100000), ('pkm-s6a-095-jp', '2026-09-01', 27500000), ('pkm-s6a-095-jp', '2026-10-01', 27650000), ('pkm-s6a-095-jp', '2026-11-01', 28100000), ('pkm-s6a-095-jp', '2026-12-01', 29000000),
+    ('pkm-evs-215-psa10', '2026-07-01', 80000000), ('pkm-evs-215-psa10', '2026-08-01', 83000000), ('pkm-evs-215-psa10', '2026-09-01', 84900000), ('pkm-evs-215-psa10', '2026-10-01', 86100000), ('pkm-evs-215-psa10', '2026-11-01', 91200000), ('pkm-evs-215-psa10', '2026-12-01', 92000000),
+    ('pkm-bs-004-psa8', '2026-07-01', 31150000), ('pkm-bs-004-psa8', '2026-08-01', 31550000), ('pkm-bs-004-psa8', '2026-09-01', 31300000), ('pkm-bs-004-psa8', '2026-10-01', 32800000), ('pkm-bs-004-psa8', '2026-11-01', 32250000), ('pkm-bs-004-psa8', '2026-12-01', 33000000),
+    ('pkm-pre-161-bgs95', '2026-07-01', 23850000), ('pkm-pre-161-bgs95', '2026-08-01', 24900000), ('pkm-pre-161-bgs95', '2026-09-01', 26400000), ('pkm-pre-161-bgs95', '2026-10-01', 28200000), ('pkm-pre-161-bgs95', '2026-11-01', 29050000), ('pkm-pre-161-bgs95', '2026-12-01', 31000000),
+    ('pkm-mew-199-cgc10', '2026-07-01', 7800000), ('pkm-mew-199-cgc10', '2026-08-01', 7850000), ('pkm-mew-199-cgc10', '2026-09-01', 7950000), ('pkm-mew-199-cgc10', '2026-10-01', 8300000), ('pkm-mew-199-cgc10', '2026-11-01', 8450000), ('pkm-mew-199-cgc10', '2026-12-01', 8600000),
+    ('pkm-sv08-238-psa10', '2026-07-01', 5750000), ('pkm-sv08-238-psa10', '2026-08-01', 6050000), ('pkm-sv08-238-psa10', '2026-09-01', 6150000), ('pkm-sv08-238-psa10', '2026-10-01', 6550000), ('pkm-sv08-238-psa10', '2026-11-01', 6700000), ('pkm-sv08-238-psa10', '2026-12-01', 6900000),
+    ('pkm-evs-218-psa9', '2026-07-01', 26200000), ('pkm-evs-218-psa9', '2026-08-01', 26250000), ('pkm-evs-218-psa9', '2026-09-01', 27050000), ('pkm-evs-218-psa9', '2026-10-01', 27100000), ('pkm-evs-218-psa9', '2026-11-01', 26750000), ('pkm-evs-218-psa9', '2026-12-01', 27500000),
+    ('pkm-sv08-booster-pack', '2026-07-01', 120000), ('pkm-sv08-booster-pack', '2026-08-01', 120000), ('pkm-sv08-booster-pack', '2026-09-01', 122000), ('pkm-sv08-booster-pack', '2026-10-01', 121000), ('pkm-sv08-booster-pack', '2026-11-01', 123000), ('pkm-sv08-booster-pack', '2026-12-01', 125000),
+    ('pkm-mew-booster-bundle', '2026-07-01', 1230000), ('pkm-mew-booster-bundle', '2026-08-01', 1240000), ('pkm-mew-booster-bundle', '2026-09-01', 1290000), ('pkm-mew-booster-bundle', '2026-10-01', 1300000), ('pkm-mew-booster-bundle', '2026-11-01', 1350000), ('pkm-mew-booster-bundle', '2026-12-01', 1350000),
+    ('pkm-mew-etb', '2026-07-01', 1680000), ('pkm-mew-etb', '2026-08-01', 1740000), ('pkm-mew-etb', '2026-09-01', 1800000), ('pkm-mew-etb', '2026-10-01', 1870000), ('pkm-mew-etb', '2026-11-01', 1920000), ('pkm-mew-etb', '2026-12-01', 1950000),
+    ('pkm-pre-booster-bundle', '2026-07-01', 1320000), ('pkm-pre-booster-bundle', '2026-08-01', 1400000), ('pkm-pre-booster-bundle', '2026-09-01', 1470000), ('pkm-pre-booster-bundle', '2026-10-01', 1510000), ('pkm-pre-booster-bundle', '2026-11-01', 1560000), ('pkm-pre-booster-bundle', '2026-12-01', 1650000),
+    ('pkm-sv2a-booster-box-jp', '2026-07-01', 3200000), ('pkm-sv2a-booster-box-jp', '2026-08-01', 3250000), ('pkm-sv2a-booster-box-jp', '2026-09-01', 3500000), ('pkm-sv2a-booster-box-jp', '2026-10-01', 3600000), ('pkm-sv2a-booster-box-jp', '2026-11-01', 3700000), ('pkm-sv2a-booster-box-jp', '2026-12-01', 3800000),
+    ('op-op01-024', '2026-07-01', 1380000), ('op-op01-024', '2026-08-01', 1410000), ('op-op01-024', '2026-09-01', 1450000), ('op-op01-024', '2026-10-01', 1480000), ('op-op01-024', '2026-11-01', 1460000), ('op-op01-024', '2026-12-01', 1450000),
+    ('op-op01-025', '2026-07-01', 720000), ('op-op01-025', '2026-08-01', 680000), ('op-op01-025', '2026-09-01', 660000), ('op-op01-025', '2026-10-01', 640000), ('op-op01-025', '2026-11-01', 650000), ('op-op01-025', '2026-12-01', 650000),
+    ('op-op01-120', '2026-07-01', 1850000), ('op-op01-120', '2026-08-01', 1890000), ('op-op01-120', '2026-09-01', 2000000), ('op-op01-120', '2026-10-01', 2050000), ('op-op01-120', '2026-11-01', 2150000), ('op-op01-120', '2026-12-01', 2100000),
+    ('op-op01-001', '2026-07-01', 60000), ('op-op01-001', '2026-08-01', 59000), ('op-op01-001', '2026-09-01', 61000), ('op-op01-001', '2026-10-01', 61000), ('op-op01-001', '2026-11-01', 60000), ('op-op01-001', '2026-12-01', 60000),
+    ('op-op01-047', '2026-07-01', 210000), ('op-op01-047', '2026-08-01', 200000), ('op-op01-047', '2026-09-01', 197000), ('op-op01-047', '2026-10-01', 198000), ('op-op01-047', '2026-11-01', 190000), ('op-op01-047', '2026-12-01', 190000),
+    ('op-op01-016', '2026-07-01', 35000), ('op-op01-016', '2026-08-01', 35000), ('op-op01-016', '2026-09-01', 35000), ('op-op01-016', '2026-10-01', 34000), ('op-op01-016', '2026-11-01', 35000), ('op-op01-016', '2026-12-01', 35000),
+    ('op-op01-094', '2026-07-01', 260000), ('op-op01-094', '2026-08-01', 260000), ('op-op01-094', '2026-09-01', 260000), ('op-op01-094', '2026-10-01', 260000), ('op-op01-094', '2026-11-01', 260000), ('op-op01-094', '2026-12-01', 260000),
+    ('op-op01-121', '2026-07-01', 1230000), ('op-op01-121', '2026-08-01', 1220000), ('op-op01-121', '2026-09-01', 1260000), ('op-op01-121', '2026-10-01', 1300000), ('op-op01-121', '2026-11-01', 1280000), ('op-op01-121', '2026-12-01', 1300000),
+    ('op-op01-004', '2026-07-01', 8000), ('op-op01-004', '2026-08-01', 8000), ('op-op01-004', '2026-09-01', 8000), ('op-op01-004', '2026-10-01', 8000), ('op-op01-004', '2026-11-01', 8000), ('op-op01-004', '2026-12-01', 8000),
+    ('op-op01-015', '2026-07-01', 5000), ('op-op01-015', '2026-08-01', 5000), ('op-op01-015', '2026-09-01', 5000), ('op-op01-015', '2026-10-01', 5000), ('op-op01-015', '2026-11-01', 5000), ('op-op01-015', '2026-12-01', 5000),
+    ('op-op01-120-cn', '2026-07-01', 910000), ('op-op01-120-cn', '2026-08-01', 940000), ('op-op01-120-cn', '2026-09-01', 920000), ('op-op01-120-cn', '2026-10-01', 930000), ('op-op01-120-cn', '2026-11-01', 960000), ('op-op01-120-cn', '2026-12-01', 950000),
+    ('op-op05-119', '2026-07-01', 5800000), ('op-op05-119', '2026-08-01', 6000000), ('op-op05-119', '2026-09-01', 6200000), ('op-op05-119', '2026-10-01', 6200000), ('op-op05-119', '2026-11-01', 6550000), ('op-op05-119', '2026-12-01', 6600000),
+    ('op-op05-119-jp', '2026-07-01', 4800000), ('op-op05-119-jp', '2026-08-01', 4800000), ('op-op05-119-jp', '2026-09-01', 5000000), ('op-op05-119-jp', '2026-10-01', 5100000), ('op-op05-119-jp', '2026-11-01', 5250000), ('op-op05-119-jp', '2026-12-01', 5300000),
+    ('op-op05-119-cn', '2026-07-01', 2250000), ('op-op05-119-cn', '2026-08-01', 2250000), ('op-op05-119-cn', '2026-09-01', 2350000), ('op-op05-119-cn', '2026-10-01', 2350000), ('op-op05-119-cn', '2026-11-01', 2350000), ('op-op05-119-cn', '2026-12-01', 2450000),
+    ('op-op05-060', '2026-07-01', 45000), ('op-op05-060', '2026-08-01', 46000), ('op-op05-060', '2026-09-01', 45000), ('op-op05-060', '2026-10-01', 46000), ('op-op05-060', '2026-11-01', 45000), ('op-op05-060', '2026-12-01', 45000),
+    ('op-op06-118', '2026-07-01', 4250000), ('op-op06-118', '2026-08-01', 4250000), ('op-op06-118', '2026-09-01', 4100000), ('op-op06-118', '2026-10-01', 3950000), ('op-op06-118', '2026-11-01', 3850000), ('op-op06-118', '2026-12-01', 3800000),
+    ('op-op06-022', '2026-07-01', 55000), ('op-op06-022', '2026-08-01', 55000), ('op-op06-022', '2026-09-01', 56000), ('op-op06-022', '2026-10-01', 56000), ('op-op06-022', '2026-11-01', 55000), ('op-op06-022', '2026-12-01', 55000),
+    ('op-op07-051', '2026-07-01', 440000), ('op-op07-051', '2026-08-01', 440000), ('op-op07-051', '2026-09-01', 460000), ('op-op07-051', '2026-10-01', 460000), ('op-op07-051', '2026-11-01', 460000), ('op-op07-051', '2026-12-01', 470000),
+    ('op-op09-001', '2026-07-01', 70000), ('op-op09-001', '2026-08-01', 71000), ('op-op09-001', '2026-09-01', 70000), ('op-op09-001', '2026-10-01', 71000), ('op-op09-001', '2026-11-01', 71000), ('op-op09-001', '2026-12-01', 70000),
+    ('op-op09-118', '2026-07-01', 3450000), ('op-op09-118', '2026-08-01', 3550000), ('op-op09-118', '2026-09-01', 3650000), ('op-op09-118', '2026-10-01', 3750000), ('op-op09-118', '2026-11-01', 3900000), ('op-op09-118', '2026-12-01', 4100000),
+    ('op-op05-119-psa10', '2026-07-01', 15800000), ('op-op05-119-psa10', '2026-08-01', 16550000), ('op-op05-119-psa10', '2026-09-01', 16600000), ('op-op05-119-psa10', '2026-10-01', 17300000), ('op-op05-119-psa10', '2026-11-01', 18250000), ('op-op05-119-psa10', '2026-12-01', 18500000),
+    ('op-op01-120-bgs95', '2026-07-01', 5900000), ('op-op01-120-bgs95', '2026-08-01', 5950000), ('op-op01-120-bgs95', '2026-09-01', 6100000), ('op-op01-120-bgs95', '2026-10-01', 6100000), ('op-op01-120-bgs95', '2026-11-01', 6150000), ('op-op01-120-bgs95', '2026-12-01', 6200000),
+    ('op-op09-booster-box-jp', '2026-07-01', 2350000), ('op-op09-booster-box-jp', '2026-08-01', 2500000), ('op-op09-booster-box-jp', '2026-09-01', 2500000), ('op-op09-booster-box-jp', '2026-10-01', 2500000), ('op-op09-booster-box-jp', '2026-11-01', 2650000), ('op-op09-booster-box-jp', '2026-12-01', 2650000),
+    ('op-op07-booster-box', '2026-07-01', 2700000), ('op-op07-booster-box', '2026-08-01', 2700000), ('op-op07-booster-box', '2026-09-01', 2750000), ('op-op07-booster-box', '2026-10-01', 2800000), ('op-op07-booster-box', '2026-11-01', 2900000), ('op-op07-booster-box', '2026-12-01', 2900000),
+    ('op-op05-booster-pack-jp', '2026-07-01', 85000), ('op-op05-booster-pack-jp', '2026-08-01', 90000), ('op-op05-booster-pack-jp', '2026-09-01', 96000), ('op-op05-booster-pack-jp', '2026-10-01', 99000), ('op-op05-booster-pack-jp', '2026-11-01', 105000), ('op-op05-booster-pack-jp', '2026-12-01', 110000),
+    ('op-st01-starter-deck', '2026-07-01', 290000), ('op-st01-starter-deck', '2026-08-01', 290000), ('op-st01-starter-deck', '2026-09-01', 280000), ('op-st01-starter-deck', '2026-10-01', 290000), ('op-st01-starter-deck', '2026-11-01', 290000), ('op-st01-starter-deck', '2026-12-01', 290000),
+    ('ygo-lob-005', '2026-07-01', 1070000), ('ygo-lob-005', '2026-08-01', 1080000), ('ygo-lob-005', '2026-09-01', 1100000), ('ygo-lob-005', '2026-10-01', 1100000), ('ygo-lob-005', '2026-11-01', 1110000), ('ygo-lob-005', '2026-12-01', 1100000),
+    ('ygo-lob-005-psa8', '2026-07-01', 9100000), ('ygo-lob-005-psa8', '2026-08-01', 9300000), ('ygo-lob-005-psa8', '2026-09-01', 9500000), ('ygo-lob-005-psa8', '2026-10-01', 9800000), ('ygo-lob-005-psa8', '2026-11-01', 9900000), ('ygo-lob-005-psa8', '2026-12-01', 9800000),
+    ('ygo-lob-001', '2026-07-01', 1980000), ('ygo-lob-001', '2026-08-01', 1940000), ('ygo-lob-001', '2026-09-01', 1900000), ('ygo-lob-001', '2026-10-01', 1860000), ('ygo-lob-001', '2026-11-01', 1880000), ('ygo-lob-001', '2026-12-01', 1900000),
+    ('ygo-lob-070', '2026-07-01', 1620000), ('ygo-lob-070', '2026-08-01', 1640000), ('ygo-lob-070', '2026-09-01', 1620000), ('ygo-lob-070', '2026-10-01', 1690000), ('ygo-lob-070', '2026-11-01', 1690000), ('ygo-lob-070', '2026-12-01', 1700000),
+    ('ygo-lob-124', '2026-07-01', 2450000), ('ygo-lob-124', '2026-08-01', 2450000), ('ygo-lob-124', '2026-09-01', 2450000), ('ygo-lob-124', '2026-10-01', 2450000), ('ygo-lob-124', '2026-11-01', 2500000), ('ygo-lob-124', '2026-12-01', 2500000),
+    ('ygo-lob-006', '2026-07-01', 480000), ('ygo-lob-006', '2026-08-01', 480000), ('ygo-lob-006', '2026-09-01', 480000), ('ygo-lob-006', '2026-10-01', 470000), ('ygo-lob-006', '2026-11-01', 480000), ('ygo-lob-006', '2026-12-01', 480000),
+    ('ygo-lob-119', '2026-07-01', 160000), ('ygo-lob-119', '2026-08-01', 160000), ('ygo-lob-119', '2026-09-01', 163000), ('ygo-lob-119', '2026-10-01', 157000), ('ygo-lob-119', '2026-11-01', 159000), ('ygo-lob-119', '2026-12-01', 160000),
+    ('ygo-lob-118', '2026-07-01', 350000), ('ygo-lob-118', '2026-08-01', 340000), ('ygo-lob-118', '2026-09-01', 340000), ('ygo-lob-118', '2026-10-01', 340000), ('ygo-lob-118', '2026-11-01', 350000), ('ygo-lob-118', '2026-12-01', 350000),
+    ('ygo-mrd-138', '2026-07-01', 680000), ('ygo-mrd-138', '2026-08-01', 680000), ('ygo-mrd-138', '2026-09-01', 680000), ('ygo-mrd-138', '2026-10-01', 660000), ('ygo-mrd-138', '2026-11-01', 650000), ('ygo-mrd-138', '2026-12-01', 650000),
+    ('ygo-macr-036', '2026-07-01', 630000), ('ygo-macr-036', '2026-08-01', 610000), ('ygo-macr-036', '2026-09-01', 600000), ('ygo-macr-036', '2026-10-01', 560000), ('ygo-macr-036', '2026-11-01', 540000), ('ygo-macr-036', '2026-12-01', 520000),
+    ('ygo-ra01-008-qcsr', '2026-07-01', 1370000), ('ygo-ra01-008-qcsr', '2026-08-01', 1350000), ('ygo-ra01-008-qcsr', '2026-09-01', 1350000), ('ygo-ra01-008-qcsr', '2026-10-01', 1290000), ('ygo-ra01-008-qcsr', '2026-11-01', 1280000), ('ygo-ra01-008-qcsr', '2026-12-01', 1250000),
+    ('ygo-ra01-008-sr', '2026-07-01', 28000), ('ygo-ra01-008-sr', '2026-08-01', 29000), ('ygo-ra01-008-sr', '2026-09-01', 28000), ('ygo-ra01-008-sr', '2026-10-01', 28000), ('ygo-ra01-008-sr', '2026-11-01', 28000), ('ygo-ra01-008-sr', '2026-12-01', 28000),
+    ('ygo-ra01-054', '2026-07-01', 650000), ('ygo-ra01-054', '2026-08-01', 650000), ('ygo-ra01-054', '2026-09-01', 670000), ('ygo-ra01-054', '2026-10-01', 670000), ('ygo-ra01-054', '2026-11-01', 660000), ('ygo-ra01-054', '2026-12-01', 680000),
+    ('ygo-qccu-001-jp', '2026-07-01', 3000000), ('ygo-qccu-001-jp', '2026-08-01', 3050000), ('ygo-qccu-001-jp', '2026-09-01', 3100000), ('ygo-qccu-001-jp', '2026-10-01', 3250000), ('ygo-qccu-001-jp', '2026-11-01', 3250000), ('ygo-qccu-001-jp', '2026-12-01', 3400000),
+    ('ygo-qccu-005-jp', '2026-07-01', 2300000), ('ygo-qccu-005-jp', '2026-08-01', 2450000), ('ygo-qccu-005-jp', '2026-09-01', 2500000), ('ygo-qccu-005-jp', '2026-10-01', 2550000), ('ygo-qccu-005-jp', '2026-11-01', 2750000), ('ygo-qccu-005-jp', '2026-12-01', 2800000),
+    ('ygo-lob-001-psa7', '2026-07-01', 17300000), ('ygo-lob-001-psa7', '2026-08-01', 17500000), ('ygo-lob-001-psa7', '2026-09-01', 17250000), ('ygo-lob-001-psa7', '2026-10-01', 17900000), ('ygo-lob-001-psa7', '2026-11-01', 18150000), ('ygo-lob-001-psa7', '2026-12-01', 18000000),
+    ('ygo-macr-036-psa10', '2026-07-01', 2350000), ('ygo-macr-036-psa10', '2026-08-01', 2350000), ('ygo-macr-036-psa10', '2026-09-01', 2300000), ('ygo-macr-036-psa10', '2026-10-01', 2300000), ('ygo-macr-036-psa10', '2026-11-01', 2250000), ('ygo-macr-036-psa10', '2026-12-01', 2200000),
+    ('ygo-lob-070-cgc85', '2026-07-01', 7250000), ('ygo-lob-070-cgc85', '2026-08-01', 7200000), ('ygo-lob-070-cgc85', '2026-09-01', 7400000), ('ygo-lob-070-cgc85', '2026-10-01', 7350000), ('ygo-lob-070-cgc85', '2026-11-01', 7250000), ('ygo-lob-070-cgc85', '2026-12-01', 7400000),
+    ('ygo-ra02-booster-box', '2026-07-01', 2300000), ('ygo-ra02-booster-box', '2026-08-01', 2200000), ('ygo-ra02-booster-box', '2026-09-01', 2250000), ('ygo-ra02-booster-box', '2026-10-01', 2200000), ('ygo-ra02-booster-box', '2026-11-01', 2200000), ('ygo-ra02-booster-box', '2026-12-01', 2150000),
+    ('ygo-lob-25th-booster-box', '2026-07-01', 1800000), ('ygo-lob-25th-booster-box', '2026-08-01', 1800000), ('ygo-lob-25th-booster-box', '2026-09-01', 1840000), ('ygo-lob-25th-booster-box', '2026-10-01', 1870000), ('ygo-lob-25th-booster-box', '2026-11-01', 1880000), ('ygo-lob-25th-booster-box', '2026-12-01', 1850000),
+    ('mtg-m10-146', '2026-07-01', 90000), ('mtg-m10-146', '2026-08-01', 90000), ('mtg-m10-146', '2026-09-01', 90000), ('mtg-m10-146', '2026-10-01', 90000), ('mtg-m10-146', '2026-11-01', 90000), ('mtg-m10-146', '2026-12-01', 90000),
+    ('mtg-dmu-107', '2026-07-01', 2350000), ('mtg-dmu-107', '2026-08-01', 2200000), ('mtg-dmu-107', '2026-09-01', 2050000), ('mtg-dmu-107', '2026-10-01', 1940000), ('mtg-dmu-107', '2026-11-01', 1850000), ('mtg-dmu-107', '2026-12-01', 1800000),
+    ('mtg-ltr-246', '2026-07-01', 2200000), ('mtg-ltr-246', '2026-08-01', 2100000), ('mtg-ltr-246', '2026-09-01', 1990000), ('mtg-ltr-246', '2026-10-01', 1950000), ('mtg-ltr-246', '2026-11-01', 1860000), ('mtg-ltr-246', '2026-12-01', 1750000),
+    ('mtg-ltr-103', '2026-07-01', 800000), ('mtg-ltr-103', '2026-08-01', 790000), ('mtg-ltr-103', '2026-09-01', 760000), ('mtg-ltr-103', '2026-10-01', 750000), ('mtg-ltr-103', '2026-11-01', 730000), ('mtg-ltr-103', '2026-12-01', 720000),
+    ('mtg-mh2-138', '2026-07-01', 1520000), ('mtg-mh2-138', '2026-08-01', 1470000), ('mtg-mh2-138', '2026-09-01', 1490000), ('mtg-mh2-138', '2026-10-01', 1420000), ('mtg-mh2-138', '2026-11-01', 1420000), ('mtg-mh2-138', '2026-12-01', 1400000),
+    ('mtg-mh2-267', '2026-07-01', 22000), ('mtg-mh2-267', '2026-08-01', 22000), ('mtg-mh2-267', '2026-09-01', 22000), ('mtg-mh2-267', '2026-10-01', 22000), ('mtg-mh2-267', '2026-11-01', 22000), ('mtg-mh2-267', '2026-12-01', 22000),
+    ('mtg-mh2-032', '2026-07-01', 660000), ('mtg-mh2-032', '2026-08-01', 650000), ('mtg-mh2-032', '2026-09-01', 680000), ('mtg-mh2-032', '2026-10-01', 690000), ('mtg-mh2-032', '2026-11-01', 690000), ('mtg-mh2-032', '2026-12-01', 690000),
+    ('mtg-mh3-199', '2026-07-01', 340000), ('mtg-mh3-199', '2026-08-01', 330000), ('mtg-mh3-199', '2026-09-01', 320000), ('mtg-mh3-199', '2026-10-01', 310000), ('mtg-mh3-199', '2026-11-01', 300000), ('mtg-mh3-199', '2026-12-01', 290000),
+    ('mtg-mh3-038', '2026-07-01', 790000), ('mtg-mh3-038', '2026-08-01', 830000), ('mtg-mh3-038', '2026-09-01', 850000), ('mtg-mh3-038', '2026-10-01', 900000), ('mtg-mh3-038', '2026-11-01', 960000), ('mtg-mh3-038', '2026-12-01', 980000),
+    ('mtg-neo-141', '2026-07-01', 470000), ('mtg-neo-141', '2026-08-01', 470000), ('mtg-neo-141', '2026-09-01', 470000), ('mtg-neo-141', '2026-10-01', 470000), ('mtg-neo-141', '2026-11-01', 470000), ('mtg-neo-141', '2026-12-01', 460000),
+    ('mtg-dmu-168', '2026-07-01', 6000), ('mtg-dmu-168', '2026-08-01', 6000), ('mtg-dmu-168', '2026-09-01', 6000), ('mtg-dmu-168', '2026-10-01', 6000), ('mtg-dmu-168', '2026-11-01', 6000), ('mtg-dmu-168', '2026-12-01', 6000),
+    ('mtg-sta-010', '2026-07-01', 75000), ('mtg-sta-010', '2026-08-01', 74000), ('mtg-sta-010', '2026-09-01', 74000), ('mtg-sta-010', '2026-10-01', 74000), ('mtg-sta-010', '2026-11-01', 75000), ('mtg-sta-010', '2026-12-01', 75000),
+    ('mtg-sta-010-jp', '2026-07-01', 320000), ('mtg-sta-010-jp', '2026-08-01', 330000), ('mtg-sta-010-jp', '2026-09-01', 330000), ('mtg-sta-010-jp', '2026-10-01', 340000), ('mtg-sta-010-jp', '2026-11-01', 330000), ('mtg-sta-010-jp', '2026-12-01', 340000),
+    ('mtg-sta-042', '2026-07-01', 120000), ('mtg-sta-042', '2026-08-01', 119000), ('mtg-sta-042', '2026-09-01', 122000), ('mtg-sta-042', '2026-10-01', 122000), ('mtg-sta-042', '2026-11-01', 118000), ('mtg-sta-042', '2026-12-01', 120000),
+    ('mtg-c21-263', '2026-07-01', 40000), ('mtg-c21-263', '2026-08-01', 40000), ('mtg-c21-263', '2026-09-01', 40000), ('mtg-c21-263', '2026-10-01', 40000), ('mtg-c21-263', '2026-11-01', 41000), ('mtg-c21-263', '2026-12-01', 40000),
+    ('mtg-mh2-138-psa10', '2026-07-01', 4800000), ('mtg-mh2-138-psa10', '2026-08-01', 4800000), ('mtg-mh2-138-psa10', '2026-09-01', 4800000), ('mtg-mh2-138-psa10', '2026-10-01', 4600000), ('mtg-mh2-138-psa10', '2026-11-01', 4550000), ('mtg-mh2-138-psa10', '2026-12-01', 4600000),
+    ('mtg-m10-146-cgc95', '2026-07-01', 480000), ('mtg-m10-146-cgc95', '2026-08-01', 480000), ('mtg-m10-146-cgc95', '2026-09-01', 470000), ('mtg-m10-146-cgc95', '2026-10-01', 480000), ('mtg-m10-146-cgc95', '2026-11-01', 490000), ('mtg-m10-146-cgc95', '2026-12-01', 480000),
+    ('mtg-blb-play-booster-box', '2026-07-01', 3850000), ('mtg-blb-play-booster-box', '2026-08-01', 3750000), ('mtg-blb-play-booster-box', '2026-09-01', 3800000), ('mtg-blb-play-booster-box', '2026-10-01', 3650000), ('mtg-blb-play-booster-box', '2026-11-01', 3650000), ('mtg-blb-play-booster-box', '2026-12-01', 3650000),
+    ('mtg-mh3-collector-box', '2026-07-01', 8700000), ('mtg-mh3-collector-box', '2026-08-01', 8700000), ('mtg-mh3-collector-box', '2026-09-01', 8900000), ('mtg-mh3-collector-box', '2026-10-01', 9100000), ('mtg-mh3-collector-box', '2026-11-01', 9250000), ('mtg-mh3-collector-box', '2026-12-01', 9400000),
+    ('mtg-m10-booster-pack', '2026-07-01', 980000), ('mtg-m10-booster-pack', '2026-08-01', 1000000), ('mtg-m10-booster-pack', '2026-09-01', 1050000), ('mtg-m10-booster-pack', '2026-10-01', 1040000), ('mtg-m10-booster-pack', '2026-11-01', 1090000), ('mtg-m10-booster-pack', '2026-12-01', 1100000);
 
 -- ---------------------------------------------------------------------
--- 5. TÍNH LẠI TỒN KHO TỪ LỊCH SỬ KHO VÀ ĐƠN ĐANG CHỜ
+-- 3. ĐƠN HÀNG MẪU
 -- ---------------------------------------------------------------------
 
-UPDATE products p
-SET stock = l.quantity
-FROM (
-    SELECT product_id, SUM(quantity) AS quantity
-    FROM inventory_transactions
-    GROUP BY product_id
-) l
-WHERE l.product_id = p.id;
+-- Mã đơn, tiền, mã vận đơn giữ nguyên như dữ liệu mẫu (total = subtotal + shipping_fee + insurance_fee).
+-- user_id NULL (xem đầu file). paid_at: COD thanh toán lúc giao xong; trả trước thanh toán lúc đặt.
+-- Thêm theo thứ tự thời gian (id BIGSERIAL tăng theo mã đơn).
+INSERT INTO orders (order_code, status, ship_name, ship_phone, ship_email, ship_province, ship_address, customer_note,
+                    shipping_method, tracking_number, subtotal, shipping_fee, insurance_fee, total,
+                    payment_method, payment_status, paid_at, created_at) VALUES
+    ('CV261112-001', 'delivered', 'Nguyễn Minh Anh', '0900418411', 'minhanh.nguyen@example.com', 'TP. Hồ Chí Minh', '45 Lê Lợi, phường Bến Thành', NULL,
+     'ghn', 'GHN41620241', 3390000, 35000, 17000, 3442000, 'momo', 'paid', '2026-11-12 20:15+07', '2026-11-12 20:15+07'),
+    ('CV261114-002', 'delivered', 'Hoàng Đức Thịnh', '0900976907', 'ducthinh.hoang@example.com', 'Hà Nội', '12 ngõ 56 Trần Duy Hưng, phường Trung Hòa', 'Giao giờ hành chính.',
+     'ghn', 'GHN18077897', 7300000, 35000, 37000, 7372000, 'vietqr', 'paid', '2026-11-14 09:40+07', '2026-11-14 09:40+07'),
+    ('CV261115-003', 'delivered', 'Trịnh Quang Vinh', '0900402795', 'quangvinh.trinh@example.com', 'Đà Nẵng', '88 Nguyễn Văn Linh, phường Hải Châu', NULL,
+     'ghn', 'GHN32957981', 27500000, 35000, 138000, 27673000, 'vnpay', 'paid', '2026-11-15 22:05+07', '2026-11-15 22:05+07'),
+    ('CV261116-004', 'returned', 'Huỳnh Tấn Phát', '0900165472', 'tanphat.huynh@example.com', 'TP. Hồ Chí Minh', '218/7 Nguyễn Thị Minh Khai, phường Bàn Cờ', NULL,
+     'ghtk', 'S165161386', 3300000, 30000, 17000, 3347000, 'cod', 'unpaid', NULL, '2026-11-16 15:00+07'),
+    ('CV261117-005', 'delivered', 'Bùi Khánh Linh', '0900300664', 'khanhlinh.bui@example.com', 'Cần Thơ', '31 Trần Hưng Đạo, phường Ninh Kiều', NULL,
+     'ghtk', 'S322593872', 200000, 30000, 0, 230000, 'cod', 'paid', '2026-11-20 15:30+07', '2026-11-17 13:30+07'),
+    ('CV261118-006', 'delivered', 'Phan Thanh Hải', '0900318274', NULL, 'Hải Phòng', '7 Lạch Tray, phường Lê Chân', NULL,
+     'viettel-post', 'VTP3237959036', 400000, 28000, 0, 428000, 'cod', 'paid', '2026-11-21 12:12+07', '2026-11-18 10:12+07'),
+    ('CV261120-007', 'delivered', 'Dương Thành Long', '0900048935', 'thanhlong.duong@example.com', 'Khánh Hòa', '24 Trần Phú, phường Nha Trang', NULL,
+     'ghn', 'GHN36008622', 6600000, 35000, 33000, 6668000, 'zalopay', 'paid', '2026-11-20 19:48+07', '2026-11-20 19:48+07'),
+    ('CV261121-008', 'delivered', 'Phan Nhật Minh', '0900048166', 'nhatminh.phan@example.com', 'Hà Nội', '3 Hàng Bài, phường Hoàn Kiếm', NULL,
+     'ghtk', 'S381540779', 986000, 30000, 0, 1016000, 'cod', 'paid', '2026-11-24 10:55+07', '2026-11-21 08:55+07'),
+    ('CV261122-009', 'delivered', 'Vũ Thảo Vy', '0900510700', 'thaovy.vu@example.com', 'Đồng Nai', '19 Phạm Văn Thuận, phường Tam Hiệp', NULL,
+     'ghn', 'GHN33081140', 2400000, 35000, 12000, 2447000, 'momo', 'paid', '2026-11-22 21:30+07', '2026-11-22 21:30+07'),
+    ('CV261123-010', 'returned', 'Huỳnh Tấn Phát', '0900165472', 'tanphat.huynh@example.com', 'Lâm Đồng', '5 Phan Đình Phùng, phường Xuân Hương', NULL,
+     'ghtk', 'S156330862', 1250000, 30000, 0, 1280000, 'cod', 'unpaid', NULL, '2026-11-23 11:20+07'),
+    ('CV261124-011', 'delivered', 'Mai Anh Thư', '0900716078', 'anhthu.mai@example.com', 'Huế', '61 Lê Lợi, phường Thuận Hóa', NULL,
+     'viettel-post', 'VTP0697138995', 440000, 28000, 0, 468000, 'vietqr', 'paid', '2026-11-24 14:10+07', '2026-11-24 14:10+07'),
+    ('CV261125-012', 'delivered', 'Cao Thùy Dung', '0900526276', 'thuydung.cao@example.com', 'TP. Hồ Chí Minh', '602 Cách Mạng Tháng Tám, phường Nhiêu Lộc', NULL,
+     'ghn', 'GHN36901580', 130000, 35000, 0, 165000, 'cod', 'paid', '2026-11-28 22:20+07', '2026-11-25 20:20+07'),
+    ('CV261126-013', 'cancelled', 'Trương Gia Khiêm', '0900472915', 'giakhiem.truong@example.com', 'TP. Hồ Chí Minh', '45 Lê Lợi, phường Bến Thành', NULL,
+     'ghn', NULL, 8800000, 35000, 44000, 8879000, 'vietqr', 'unpaid', NULL, '2026-11-26 09:05+07'),
+    ('CV261127-014', 'delivered', 'Tạ Đình Nam', '0900452516', 'dinhnam.ta@example.com', 'Hà Nội', '12 ngõ 56 Trần Duy Hưng, phường Trung Hòa', NULL,
+     'ghtk', 'S081707995', 1910000, 30000, 0, 1940000, 'momo', 'paid', '2026-11-27 16:40+07', '2026-11-27 16:40+07'),
+    ('CV261128-015', 'returned', 'Châu Gia Bảo', '0900283284', 'giabao.chau@example.com', 'Đà Nẵng', '88 Nguyễn Văn Linh, phường Hải Châu', NULL,
+     'ghn', 'GHN21201722', 3050000, 35000, 15000, 3100000, 'vnpay', 'refunded', '2026-11-28 12:00+07', '2026-11-28 12:00+07'),
+    ('CV261129-016', 'delivered', 'Hồ Ngọc Hân', '0900205317', 'ngochan.ho@example.com', 'TP. Hồ Chí Minh', '218/7 Nguyễn Thị Minh Khai, phường Bàn Cờ', NULL,
+     'ghn', 'GHN08390123', 6400000, 35000, 32000, 6467000, 'zalopay', 'paid', '2026-11-29 10:30+07', '2026-11-29 10:30+07'),
+    ('CV261130-017', 'returned', 'Huỳnh Tấn Phát', '0900165472', 'tanphat.huynh@example.com', 'Cần Thơ', '31 Trần Hưng Đạo, phường Ninh Kiều', NULL,
+     'ghtk', 'S077393708', 1100000, 30000, 0, 1130000, 'cod', 'unpaid', NULL, '2026-11-30 17:45+07'),
+    ('CV261201-018', 'delivered', 'Kiều Minh Tâm', '0900632112', 'minhtam.kieu@example.com', 'Hải Phòng', '7 Lạch Tray, phường Lê Chân', NULL,
+     'viettel-post', 'VTP2448642944', 179000, 28000, 0, 207000, 'cod', 'paid', '2026-12-04 23:15+07', '2026-12-01 21:15+07'),
+    ('CV261202-019', 'delivered', 'Hoàng Đức Thịnh', '0900976907', 'ducthinh.hoang@example.com', 'Khánh Hòa', '24 Trần Phú, phường Nha Trang', NULL,
+     'ghn', 'GHN29986101', 5300000, 35000, 27000, 5362000, 'vietqr', 'paid', '2026-12-02 09:20+07', '2026-12-02 09:20+07'),
+    ('CV261203-020', 'cancelled', 'Lương Quỳnh Như', '0900293910', 'quynhnhu.luong@example.com', 'Hà Nội', '3 Hàng Bài, phường Hoàn Kiếm', NULL,
+     'ghtk', NULL, 95000, 30000, 0, 125000, 'cod', 'unpaid', NULL, '2026-12-03 18:05+07'),
+    ('CV261203-021', 'delivered', 'Trịnh Quang Vinh', '0900402795', 'quangvinh.trinh@example.com', 'Đồng Nai', '19 Phạm Văn Thuận, phường Tam Hiệp', NULL,
+     'ghn', 'GHN13809751', 7400000, 35000, 37000, 7472000, 'vnpay', 'paid', '2026-12-03 23:10+07', '2026-12-03 23:10+07'),
+    ('CV261205-022', 'shipping', 'Đinh Công Danh', '0900743692', 'congdanh.dinh@example.com', 'Lâm Đồng', '5 Phan Đình Phùng, phường Xuân Hương', NULL,
+     'ghtk', 'S319019318', 136000, 30000, 0, 166000, 'cod', 'unpaid', NULL, '2026-12-05 11:25+07'),
+    ('CV261206-023', 'shipping', 'Lê Ngọc Hạnh', '0900625038', 'ngochanh.le@example.com', 'Huế', '61 Lê Lợi, phường Thuận Hóa', NULL,
+     'ghn', 'GHN35020249', 2000000, 35000, 10000, 2045000, 'momo', 'paid', '2026-12-06 15:50+07', '2026-12-06 15:50+07'),
+    ('CV261207-024', 'shipping', 'Quách Vĩnh Khang', '0900021178', 'vinhkhang.quach@example.com', 'TP. Hồ Chí Minh', '602 Cách Mạng Tháng Tám, phường Nhiêu Lộc', NULL,
+     'viettel-post', 'VTP1053376261', 2130000, 28000, 11000, 2169000, 'vietqr', 'paid', '2026-12-07 08:30+07', '2026-12-07 08:30+07'),
+    ('CV261207-025', 'shipping', 'Nguyễn Thanh Tùng', '0900737441', 'thanhtung.nguyen@example.com', 'TP. Hồ Chí Minh', '45 Lê Lợi, phường Bến Thành', NULL,
+     'ghn', 'GHN10365986', 107000, 35000, 0, 142000, 'cod', 'unpaid', NULL, '2026-12-07 20:00+07'),
+    ('CV261208-026', 'shipping', 'Ngô Bảo Ngọc', '0900271316', 'baongoc.ngo@example.com', 'Hà Nội', '12 ngõ 56 Trần Duy Hưng, phường Trung Hòa', NULL,
+     'ghn', 'GHN10761066', 1350000, 35000, 0, 1385000, 'zalopay', 'paid', '2026-12-08 09:15+07', '2026-12-08 09:15+07'),
+    ('CV261208-027', 'packing', 'Trần Bảo Châu', '0900313341', 'baochau.tran@example.com', 'Đà Nẵng', '88 Nguyễn Văn Linh, phường Hải Châu', 'Gói kỹ giúp mình, quà tặng.',
+     'ghn', NULL, 8900000, 35000, 45000, 8980000, 'vnpay', 'paid', '2026-12-08 19:40+07', '2026-12-08 19:40+07'),
+    ('CV261209-028', 'packing', 'Lê Hoàng Long', '0900181737', 'hoanglong.le@example.com', 'TP. Hồ Chí Minh', '218/7 Nguyễn Thị Minh Khai, phường Bàn Cờ', NULL,
+     'ghtk', NULL, 590000, 30000, 0, 620000, 'cod', 'unpaid', NULL, '2026-12-09 08:10+07'),
+    ('CV261209-029', 'packing', 'Hoàng Đức Thịnh', '0900976907', 'ducthinh.hoang@example.com', 'Cần Thơ', '31 Trần Hưng Đạo, phường Ninh Kiều', 'Hàng pre-order, giao khi phát hành.',
+     'ghn', NULL, 5780000, 35000, 29000, 5844000, 'vietqr', 'paid', '2026-12-09 09:00+07', '2026-12-09 09:00+07'),
+    ('CV261209-030', 'packing', 'Đoàn Thu Trang', '0900770739', 'thutrang.doan@example.com', 'Hải Phòng', '7 Lạch Tray, phường Lê Chân', NULL,
+     'viettel-post', NULL, 1550000, 28000, 0, 1578000, 'momo', 'paid', '2026-12-09 11:30+07', '2026-12-09 11:30+07'),
+    ('CV261209-031', 'pending', 'Hà Duy Khánh', '0900372609', 'duykhanh.ha@example.com', 'Khánh Hòa', '24 Trần Phú, phường Nha Trang', NULL,
+     'ghn', NULL, 285000, 35000, 0, 320000, 'cod', 'unpaid', NULL, '2026-12-09 15:20+07'),
+    ('CV261209-032', 'pending', 'Vương Tuấn Anh', '0900790461', NULL, 'Hà Nội', '3 Hàng Bài, phường Hoàn Kiếm', NULL,
+     'ghtk', NULL, 4100000, 30000, 21000, 4151000, 'vietqr', 'unpaid', NULL, '2026-12-09 18:45+07'),
+    ('CV261209-033', 'pending', 'Lục Gia Hân', '0900721979', 'giahan.luc@example.com', 'Đồng Nai', '19 Phạm Văn Thuận, phường Tam Hiệp', NULL,
+     'ghn', NULL, 6900000, 35000, 35000, 6970000, 'momo', 'paid', '2026-12-09 21:10+07', '2026-12-09 21:10+07'),
+    ('CV261210-034', 'pending', 'Thái Hữu Lộc', '0900692982', 'huuloc.thai@example.com', 'Lâm Đồng', '5 Phan Đình Phùng, phường Xuân Hương', NULL,
+     'viettel-post', NULL, 2865000, 28000, 14000, 2907000, 'cod', 'unpaid', NULL, '2026-12-10 07:55+07'),
+    ('CV261210-035', 'pending', 'Mạc Tiến Đạt', '0900162972', 'tiendat.mac@example.com', 'Huế', '61 Lê Lợi, phường Thuận Hóa', NULL,
+     'ghn', NULL, 980000, 35000, 0, 1015000, 'zalopay', 'paid', '2026-12-10 08:30+07', '2026-12-10 08:30+07');
 
-UPDATE products p
-SET reserved = r.quantity
-FROM (
-    SELECT oi.product_id, SUM(oi.quantity) AS quantity
-    FROM order_items oi
-    JOIN orders o ON o.id = oi.order_id
-    WHERE o.status = 'PENDING'
-    GROUP BY oi.product_id
-) r
-WHERE r.product_id = p.id;
+-- Dòng hàng: tên, thông số (cardSpecLine), giá chụp lại lúc đặt.
+INSERT INTO order_items (order_id, listing_id, product_id, product_name, spec, condition, grade_label, unit_price, quantity)
+SELECT (SELECT id FROM orders WHERE order_code = v.order_code),
+       v.listing_id, v.product_id, v.product_name, v.spec, v.condition::card_condition, v.grade_label, v.unit_price, v.quantity
+FROM (VALUES
+    ('CV261112-001', 'l-pkm-mew-199-nm',          'pkm-mew-199',             'Charizard ex',                                  'MEW · 199/165 · EN',  'NM', NULL,      3300000,  1),
+    ('CV261112-001', 'l-acc-toploader',           'acc-toploader-35pt',      'Toploader 35pt (25 cái)',                       'Toploader',           NULL, NULL,      45000,    2),
+    ('CV261114-002', 'l-pkm-sv08-bb',             'pkm-sv08-booster-box',    'Surging Sparks Booster Box',                    'SV08 · EN',           NULL, NULL,      4600000,  1),
+    ('CV261114-002', 'l-pkm-mew-booster-bundle',  'pkm-mew-booster-bundle',  '151 Booster Bundle',                            'MEW · EN',            NULL, NULL,      1350000,  2),
+    ('CV261115-003', 'l-pkm-evs-218-psa9',        'pkm-evs-218-psa9',        'Rayquaza VMAX',                                 'EVS · 218/203 · EN',  NULL, 'PSA 9',   27500000, 1),
+    ('CV261116-004', 'l-pkm-pre-booster-bundle',  'pkm-pre-booster-bundle',  'Prismatic Evolutions Booster Bundle',           'PRE · EN',            NULL, NULL,      1650000,  2),
+    ('CV261117-005', 'l-pkm-mew-025-nm',          'pkm-mew-025',             'Pikachu',                                       'MEW · 025/165 · EN',  'NM', NULL,      15000,    4),
+    ('CV261117-005', 'l-pkm-mew-143-nm',          'pkm-mew-143',             'Snorlax',                                       'MEW · 143/165 · EN',  'NM', NULL,      10000,    2),
+    ('CV261117-005', 'l-acc-sleeve',              'acc-sleeve-matte-100',    'Sleeve nhám 66×91 mm (100 cái)',                'Sleeve',              NULL, NULL,      120000,   1),
+    ('CV261118-006', 'l-mtg-m10-146-nm',          'mtg-m10-146',             'Lightning Bolt',                                'M10 · 146 · EN',      'NM', NULL,      90000,    4),
+    ('CV261118-006', 'l-mtg-c21-263-nm',          'mtg-c21-263',             'Sol Ring',                                      'C21 · 263 · EN',      'NM', NULL,      40000,    1),
+    ('CV261120-007', 'l-op-op05-119-nm',          'op-op05-119',             'Monkey.D.Luffy',                                'OP05-119 · EN',       'NM', NULL,      6600000,  1),
+    ('CV261121-008', 'l-ygo-lob-005-mp',          'ygo-lob-005',             'Dark Magician',                                 'LOB-005 · EN',        'MP', NULL,      850000,   1),
+    ('CV261121-008', 'l-ygo-lob-119-lp',          'ygo-lob-119',             'Pot of Greed',                                  'LOB-119 · EN',        'LP', NULL,      136000,   1),
+    ('CV261122-009', 'l-pkm-pre-etb',             'pkm-pre-etb',             'Prismatic Evolutions Elite Trainer Box',        'PRE · EN',            NULL, NULL,      2400000,  1),
+    ('CV261123-010', 'l-pkm-sv08-booster-pack',   'pkm-sv08-booster-pack',   'Surging Sparks Booster Pack',                   'SV08 · EN',           NULL, NULL,      125000,   10),
+    ('CV261124-011', 'l-acc-binder',              'acc-binder-9-pocket',     'Binder 9 ô, chứa 360 thẻ',                      'Binder',              NULL, NULL,      390000,   1),
+    ('CV261124-011', 'l-acc-penny-sleeve-100',    'acc-penny-sleeve-100',    'Penny sleeve (100 cái)',                        'Sleeve',              NULL, NULL,      25000,    2),
+    ('CV261125-012', 'l-op-op01-016-nm',          'op-op01-016',             'Nami',                                          'OP01-016 · EN',       'NM', NULL,      35000,    2),
+    ('CV261125-012', 'l-op-op01-001-nm',          'op-op01-001',             'Roronoa Zoro',                                  'OP01-001 · EN',       'NM', NULL,      60000,    1),
+    ('CV261126-013', 'l-pkm-evs-212-nm',          'pkm-evs-212',             'Sylveon VMAX',                                  'EVS · 212/203 · EN',  'NM', NULL,      8800000,  1),
+    ('CV261127-014', 'l-mtg-mh2-138-lp',          'mtg-mh2-138',             'Ragavan, Nimble Pilferer',                      'MH2 · 138 · EN',      'LP', NULL,      1190000,  1),
+    ('CV261127-014', 'l-mtg-ltr-103-nm',          'mtg-ltr-103',             'Orcish Bowmasters',                             'LTR · 103 · EN',      'NM', NULL,      720000,   1),
+    ('CV261128-015', 'l-pkm-bs-002-lp',           'pkm-bs-002',              'Blastoise',                                     'BS · 2/102 · EN',     'LP', NULL,      3050000,  1),
+    ('CV261129-016', 'l-pkm-pre-156-nm',          'pkm-pre-156',             'Sylveon ex',                                    'PRE · 156/131 · EN',  'NM', NULL,      6400000,  1),
+    ('CV261130-017', 'l-op-op05-booster-pack-jp', 'op-op05-booster-pack-jp', 'Awakening of the New Era Booster Pack (JP)',    'OP05 · JP',           NULL, NULL,      110000,   10),
+    ('CV261201-018', 'l-ygo-ra01-008-sr-nm',      'ygo-ra01-008-sr',         'Ash Blossom & Joyous Spring',                   'RA01-EN008 · EN',     'NM', NULL,      28000,    3),
+    ('CV261201-018', 'l-acc-sleeve-small-60',     'acc-sleeve-small-60',     'Sleeve cỡ nhỏ 62×89 mm cho Yu-Gi-Oh! (60 cái)', 'Sleeve',              NULL, NULL,      95000,    1),
+    ('CV261202-019', 'l-op-op09-booster-box-jp',  'op-op09-booster-box-jp',  'Emperors in the New World Booster Box (JP)',    'OP09 · JP',           NULL, NULL,      2650000,  2),
+    ('CV261203-020', 'l-pkm-sv08-057-nm',         'pkm-sv08-057',            'Pikachu ex',                                    'SV08 · 057/191 · EN', 'NM', NULL,      95000,    1),
+    ('CV261203-021', 'l-ygo-lob-070-cgc85',       'ygo-lob-070-cgc85',       'Red-Eyes B. Dragon',                            'LOB-070 · EN',        NULL, 'CGC 8.5', 7400000,  1),
+    ('CV261205-022', 'l-mtg-dmu-168-nm',          'mtg-dmu-168',             'Llanowar Elves',                                'DMU · 168 · EN',      'NM', NULL,      6000,     8),
+    ('CV261205-022', 'l-mtg-mh2-267-nm',          'mtg-mh2-267',             'Counterspell',                                  'MH2 · 267 · EN',      'NM', NULL,      22000,    4),
+    ('CV261206-023', 'l-pkm-twm-214-lp',          'pkm-twm-214',             'Greninja ex',                                   'TWM · 214/167 · EN',  'LP', NULL,      2000000,  1),
+    ('CV261207-024', 'l-pkm-mew-etb',             'pkm-mew-etb',             '151 Elite Trainer Box',                         'MEW · EN',            NULL, NULL,      1950000,  1),
+    ('CV261207-024', 'l-acc-deck-box-100',        'acc-deck-box-100',        'Deck box chứa 100 thẻ có sleeve',               'Deck box',            NULL, NULL,      180000,   1),
+    ('CV261207-025', 'l-op-op06-022-nm',          'op-op06-022',             'Yamato',                                        'OP06-022 · EN',       'NM', NULL,      55000,    1),
+    ('CV261207-025', 'l-op-op01-004-nm',          'op-op01-004',             'Usopp',                                         'OP01-004 · EN',       'NM', NULL,      8000,     4),
+    ('CV261207-025', 'l-op-op01-015-nm',          'op-op01-015',             'Tony Tony.Chopper',                             'OP01-015 · EN',       'NM', NULL,      5000,     4),
+    ('CV261208-026', 'l-pkm-sv08-239-nm',         'pkm-sv08-239',            'Latias ex',                                     'SV08 · 239/191 · EN', 'NM', NULL,      1350000,  1),
+    ('CV261208-027', 'l-pkm-pre-155-nm',          'pkm-pre-155',             'Espeon ex',                                     'PRE · 155/131 · EN',  'NM', NULL,      8900000,  1),
+    ('CV261209-028', 'l-mtg-sta-042-nm',          'mtg-sta-042',             'Lightning Bolt',                                'STA · 42 · EN',       'NM', NULL,      120000,   2),
+    ('CV261209-028', 'l-acc-playmat-60x35',       'acc-playmat-60x35',       'Playmat cao su 60×35 cm',                       'Playmat',             NULL, NULL,      350000,   1),
+    ('CV261209-029', 'l-pkm-stt-bb',              'pkm-stt-booster-box',     'Stellar Tides Booster Box',                     'STT · EN',            NULL, NULL,      2890000,  2),
+    ('CV261209-030', 'l-pkm-stt-etb',             'pkm-stt-etb',             'Stellar Tides Elite Trainer Box',               'STT · EN',            NULL, NULL,      1550000,  1),
+    ('CV261209-031', 'l-pkm-paf-131-nm',          'pkm-paf-131',             'Pikachu',                                       'PAF · 131/091 · EN',  'NM', NULL,      120000,   2),
+    ('CV261209-031', 'l-pkm-mew-150-nm',          'pkm-mew-150',             'Mewtwo',                                        'MEW · 150/165 · EN',  'NM', NULL,      45000,    1),
+    ('CV261209-032', 'l-op-op09-118-nm',          'op-op09-118',             'Gol.D.Roger',                                   'OP09-118 · EN',       'NM', NULL,      4100000,  1),
+    ('CV261209-033', 'l-pkm-sv08-238-psa10',      'pkm-sv08-238-psa10',      'Pikachu ex',                                    'SV08 · 238/191 · EN', NULL, 'PSA 10',  6900000,  1),
+    ('CV261210-034', 'l-ygo-qccu-005-jp-nm',      'ygo-qccu-005-jp',         'Dark Magician Girl',                            'QCCU-JP005 · JP',     'NM', NULL,      2800000,  1),
+    ('CV261210-034', 'l-acc-toploader-55pt',      'acc-toploader-55pt',      'Toploader dày 55pt (25 cái)',                   'Toploader',           NULL, NULL,      65000,    1),
+    ('CV261210-035', 'l-mtg-mh3-038-nm',          'mtg-mh3-038',             'Ocelot Pride',                                  'MH3 · 38 · EN',       'NM', NULL,      980000,   1)
+) AS v(order_code, listing_id, product_id, product_name, spec, condition, grade_label, unit_price, quantity);
+
+-- Lịch sử đơn: mốc đầu là lúc đặt; ghi chú xác nhận, mã vận đơn, lý do hủy / hoàn.
+INSERT INTO order_events (order_id, status, note, created_at)
+SELECT (SELECT id FROM orders WHERE order_code = v.order_code), v.status::order_status, v.note, v.created_at::timestamptz
+FROM (VALUES
+    ('CV261112-001', 'pending',   NULL,                                                                     '2026-11-12 20:15+07'),
+    ('CV261112-001', 'packing',   'Shop đã xác nhận đơn.',                                                  '2026-11-12 23:15+07'),
+    ('CV261112-001', 'shipping',  'Đã giao cho GHN, mã vận đơn GHN41620241.',                               '2026-11-13 22:15+07'),
+    ('CV261112-001', 'delivered', NULL,                                                                     '2026-11-15 22:15+07'),
+    ('CV261114-002', 'pending',   NULL,                                                                     '2026-11-14 09:40+07'),
+    ('CV261114-002', 'packing',   'Shop đã xác nhận đơn.',                                                  '2026-11-14 12:40+07'),
+    ('CV261114-002', 'shipping',  'Đã giao cho GHN, mã vận đơn GHN18077897.',                               '2026-11-15 11:40+07'),
+    ('CV261114-002', 'delivered', NULL,                                                                     '2026-11-17 11:40+07'),
+    ('CV261115-003', 'pending',   NULL,                                                                     '2026-11-15 22:05+07'),
+    ('CV261115-003', 'packing',   'Shop đã xác nhận đơn.',                                                  '2026-11-16 01:05+07'),
+    ('CV261115-003', 'shipping',  'Đã giao cho GHN, mã vận đơn GHN32957981.',                               '2026-11-17 00:05+07'),
+    ('CV261115-003', 'delivered', NULL,                                                                     '2026-11-19 00:05+07'),
+    ('CV261116-004', 'pending',   NULL,                                                                     '2026-11-16 15:00+07'),
+    ('CV261116-004', 'packing',   'Shop đã xác nhận đơn.',                                                  '2026-11-16 18:00+07'),
+    ('CV261116-004', 'shipping',  'Đã giao cho GHTK, mã vận đơn S165161386.',                               '2026-11-17 17:00+07'),
+    ('CV261116-004', 'returned',  'Khách không nhận hàng, đơn hoàn về shop.',                               '2026-11-20 17:00+07'),
+    ('CV261117-005', 'pending',   NULL,                                                                     '2026-11-17 13:30+07'),
+    ('CV261117-005', 'packing',   'Shop đã xác nhận đơn.',                                                  '2026-11-17 16:30+07'),
+    ('CV261117-005', 'shipping',  'Đã giao cho GHTK, mã vận đơn S322593872.',                               '2026-11-18 15:30+07'),
+    ('CV261117-005', 'delivered', NULL,                                                                     '2026-11-20 15:30+07'),
+    ('CV261118-006', 'pending',   NULL,                                                                     '2026-11-18 10:12+07'),
+    ('CV261118-006', 'packing',   'Shop đã xác nhận đơn.',                                                  '2026-11-18 13:12+07'),
+    ('CV261118-006', 'shipping',  'Đã giao cho Viettel Post, mã vận đơn VTP3237959036.',                    '2026-11-19 12:12+07'),
+    ('CV261118-006', 'delivered', NULL,                                                                     '2026-11-21 12:12+07'),
+    ('CV261120-007', 'pending',   NULL,                                                                     '2026-11-20 19:48+07'),
+    ('CV261120-007', 'packing',   'Shop đã xác nhận đơn.',                                                  '2026-11-20 22:48+07'),
+    ('CV261120-007', 'shipping',  'Đã giao cho GHN, mã vận đơn GHN36008622.',                               '2026-11-21 21:48+07'),
+    ('CV261120-007', 'delivered', NULL,                                                                     '2026-11-23 21:48+07'),
+    ('CV261121-008', 'pending',   NULL,                                                                     '2026-11-21 08:55+07'),
+    ('CV261121-008', 'packing',   'Shop đã xác nhận đơn.',                                                  '2026-11-21 11:55+07'),
+    ('CV261121-008', 'shipping',  'Đã giao cho GHTK, mã vận đơn S381540779.',                               '2026-11-22 10:55+07'),
+    ('CV261121-008', 'delivered', NULL,                                                                     '2026-11-24 10:55+07'),
+    ('CV261122-009', 'pending',   NULL,                                                                     '2026-11-22 21:30+07'),
+    ('CV261122-009', 'packing',   'Shop đã xác nhận đơn.',                                                  '2026-11-23 00:30+07'),
+    ('CV261122-009', 'shipping',  'Đã giao cho GHN, mã vận đơn GHN33081140.',                               '2026-11-23 23:30+07'),
+    ('CV261122-009', 'delivered', NULL,                                                                     '2026-11-25 23:30+07'),
+    ('CV261123-010', 'pending',   NULL,                                                                     '2026-11-23 11:20+07'),
+    ('CV261123-010', 'packing',   'Shop đã xác nhận đơn.',                                                  '2026-11-23 14:20+07'),
+    ('CV261123-010', 'shipping',  'Đã giao cho GHTK, mã vận đơn S156330862.',                               '2026-11-24 13:20+07'),
+    ('CV261123-010', 'returned',  'Khách không nhận hàng, đơn hoàn về shop.',                               '2026-11-27 13:20+07'),
+    ('CV261124-011', 'pending',   NULL,                                                                     '2026-11-24 14:10+07'),
+    ('CV261124-011', 'packing',   'Shop đã xác nhận đơn.',                                                  '2026-11-24 17:10+07'),
+    ('CV261124-011', 'shipping',  'Đã giao cho Viettel Post, mã vận đơn VTP0697138995.',                    '2026-11-25 16:10+07'),
+    ('CV261124-011', 'delivered', NULL,                                                                     '2026-11-27 16:10+07'),
+    ('CV261125-012', 'pending',   NULL,                                                                     '2026-11-25 20:20+07'),
+    ('CV261125-012', 'packing',   'Shop đã xác nhận đơn.',                                                  '2026-11-25 23:20+07'),
+    ('CV261125-012', 'shipping',  'Đã giao cho GHN, mã vận đơn GHN36901580.',                               '2026-11-26 22:20+07'),
+    ('CV261125-012', 'delivered', NULL,                                                                     '2026-11-28 22:20+07'),
+    ('CV261126-013', 'pending',   NULL,                                                                     '2026-11-26 09:05+07'),
+    ('CV261126-013', 'cancelled', 'Quá 24 giờ chưa nhận được chuyển khoản, đơn tự hủy.',                    '2026-11-27 09:05+07'),
+    ('CV261127-014', 'pending',   NULL,                                                                     '2026-11-27 16:40+07'),
+    ('CV261127-014', 'packing',   'Shop đã xác nhận đơn.',                                                  '2026-11-27 19:40+07'),
+    ('CV261127-014', 'shipping',  'Đã giao cho GHTK, mã vận đơn S081707995.',                               '2026-11-28 18:40+07'),
+    ('CV261127-014', 'delivered', NULL,                                                                     '2026-11-30 18:40+07'),
+    ('CV261128-015', 'pending',   NULL,                                                                     '2026-11-28 12:00+07'),
+    ('CV261128-015', 'packing',   'Shop đã xác nhận đơn.',                                                  '2026-11-28 15:00+07'),
+    ('CV261128-015', 'shipping',  'Đã giao cho GHN, mã vận đơn GHN21201722.',                               '2026-11-29 14:00+07'),
+    ('CV261128-015', 'delivered', NULL,                                                                     '2026-12-01 14:00+07'),
+    ('CV261128-015', 'returned',  'Khách báo thẻ có vết xước nặng hơn mức LP, shop nhận lại và hoàn tiền.', '2026-12-05 14:00+07'),
+    ('CV261129-016', 'pending',   NULL,                                                                     '2026-11-29 10:30+07'),
+    ('CV261129-016', 'packing',   'Shop đã xác nhận đơn.',                                                  '2026-11-29 13:30+07'),
+    ('CV261129-016', 'shipping',  'Đã giao cho GHN, mã vận đơn GHN08390123.',                               '2026-11-30 12:30+07'),
+    ('CV261129-016', 'delivered', NULL,                                                                     '2026-12-02 12:30+07'),
+    ('CV261130-017', 'pending',   NULL,                                                                     '2026-11-30 17:45+07'),
+    ('CV261130-017', 'packing',   'Shop đã xác nhận đơn.',                                                  '2026-11-30 20:45+07'),
+    ('CV261130-017', 'shipping',  'Đã giao cho GHTK, mã vận đơn S077393708.',                               '2026-12-01 19:45+07'),
+    ('CV261130-017', 'returned',  'Khách không nhận hàng, đơn hoàn về shop.',                               '2026-12-04 19:45+07'),
+    ('CV261201-018', 'pending',   NULL,                                                                     '2026-12-01 21:15+07'),
+    ('CV261201-018', 'packing',   'Shop đã xác nhận đơn.',                                                  '2026-12-02 00:15+07'),
+    ('CV261201-018', 'shipping',  'Đã giao cho Viettel Post, mã vận đơn VTP2448642944.',                    '2026-12-02 23:15+07'),
+    ('CV261201-018', 'delivered', NULL,                                                                     '2026-12-04 23:15+07'),
+    ('CV261202-019', 'pending',   NULL,                                                                     '2026-12-02 09:20+07'),
+    ('CV261202-019', 'packing',   'Shop đã xác nhận đơn.',                                                  '2026-12-02 12:20+07'),
+    ('CV261202-019', 'shipping',  'Đã giao cho GHN, mã vận đơn GHN29986101.',                               '2026-12-03 11:20+07'),
+    ('CV261202-019', 'delivered', NULL,                                                                     '2026-12-05 11:20+07'),
+    ('CV261203-020', 'pending',   NULL,                                                                     '2026-12-03 18:05+07'),
+    ('CV261203-020', 'cancelled', 'Khách yêu cầu hủy: đặt nhầm phiên bản.',                                 '2026-12-03 20:05+07'),
+    ('CV261203-021', 'pending',   NULL,                                                                     '2026-12-03 23:10+07'),
+    ('CV261203-021', 'packing',   'Shop đã xác nhận đơn.',                                                  '2026-12-04 02:10+07'),
+    ('CV261203-021', 'shipping',  'Đã giao cho GHN, mã vận đơn GHN13809751.',                               '2026-12-05 01:10+07'),
+    ('CV261203-021', 'delivered', NULL,                                                                     '2026-12-07 01:10+07'),
+    ('CV261205-022', 'pending',   NULL,                                                                     '2026-12-05 11:25+07'),
+    ('CV261205-022', 'packing',   'Shop đã xác nhận đơn.',                                                  '2026-12-05 14:25+07'),
+    ('CV261205-022', 'shipping',  'Đã giao cho GHTK, mã vận đơn S319019318.',                               '2026-12-06 13:25+07'),
+    ('CV261206-023', 'pending',   NULL,                                                                     '2026-12-06 15:50+07'),
+    ('CV261206-023', 'packing',   'Shop đã xác nhận đơn.',                                                  '2026-12-06 18:50+07'),
+    ('CV261206-023', 'shipping',  'Đã giao cho GHN, mã vận đơn GHN35020249.',                               '2026-12-07 17:50+07'),
+    ('CV261207-024', 'pending',   NULL,                                                                     '2026-12-07 08:30+07'),
+    ('CV261207-024', 'packing',   'Shop đã xác nhận đơn.',                                                  '2026-12-07 11:30+07'),
+    ('CV261207-024', 'shipping',  'Đã giao cho Viettel Post, mã vận đơn VTP1053376261.',                    '2026-12-08 10:30+07'),
+    ('CV261207-025', 'pending',   NULL,                                                                     '2026-12-07 20:00+07'),
+    ('CV261207-025', 'packing',   'Shop đã xác nhận đơn.',                                                  '2026-12-07 23:00+07'),
+    ('CV261207-025', 'shipping',  'Đã giao cho GHN, mã vận đơn GHN10365986.',                               '2026-12-08 22:00+07'),
+    ('CV261208-026', 'pending',   NULL,                                                                     '2026-12-08 09:15+07'),
+    ('CV261208-026', 'packing',   'Shop đã xác nhận đơn.',                                                  '2026-12-08 12:15+07'),
+    ('CV261208-026', 'shipping',  'Đã giao cho GHN, mã vận đơn GHN10761066.',                               '2026-12-09 11:15+07'),
+    ('CV261208-027', 'pending',   NULL,                                                                     '2026-12-08 19:40+07'),
+    ('CV261208-027', 'packing',   'Shop đã xác nhận đơn.',                                                  '2026-12-08 22:40+07'),
+    ('CV261209-028', 'pending',   NULL,                                                                     '2026-12-09 08:10+07'),
+    ('CV261209-028', 'packing',   'Shop đã xác nhận đơn.',                                                  '2026-12-09 11:10+07'),
+    ('CV261209-029', 'pending',   NULL,                                                                     '2026-12-09 09:00+07'),
+    ('CV261209-029', 'packing',   'Shop đã xác nhận đơn.',                                                  '2026-12-09 12:00+07'),
+    ('CV261209-030', 'pending',   NULL,                                                                     '2026-12-09 11:30+07'),
+    ('CV261209-030', 'packing',   'Shop đã xác nhận đơn.',                                                  '2026-12-09 14:30+07'),
+    ('CV261209-031', 'pending',   NULL,                                                                     '2026-12-09 15:20+07'),
+    ('CV261209-032', 'pending',   NULL,                                                                     '2026-12-09 18:45+07'),
+    ('CV261209-033', 'pending',   NULL,                                                                     '2026-12-09 21:10+07'),
+    ('CV261210-034', 'pending',   NULL,                                                                     '2026-12-10 07:55+07'),
+    ('CV261210-035', 'pending',   NULL,                                                                     '2026-12-10 08:30+07')
+) AS v(order_code, status, note, created_at);
+
+-- Bộ đếm mã đơn: mỗi ngày (giờ VN) có đơn mẫu, last_number = số thứ tự lớn nhất trong ngày.
+-- (Số thứ tự trong mã đơn mẫu chạy liên tục qua các ngày, không về 001 mỗi ngày.)
+INSERT INTO order_code_counters (day, last_number) VALUES
+    ('2026-11-12', 1),
+    ('2026-11-14', 2),
+    ('2026-11-15', 3),
+    ('2026-11-16', 4),
+    ('2026-11-17', 5),
+    ('2026-11-18', 6),
+    ('2026-11-20', 7),
+    ('2026-11-21', 8),
+    ('2026-11-22', 9),
+    ('2026-11-23', 10),
+    ('2026-11-24', 11),
+    ('2026-11-25', 12),
+    ('2026-11-26', 13),
+    ('2026-11-27', 14),
+    ('2026-11-28', 15),
+    ('2026-11-29', 16),
+    ('2026-11-30', 17),
+    ('2026-12-01', 18),
+    ('2026-12-02', 19),
+    ('2026-12-03', 21),
+    ('2026-12-05', 22),
+    ('2026-12-06', 23),
+    ('2026-12-07', 25),
+    ('2026-12-08', 27),
+    ('2026-12-09', 33),
+    ('2026-12-10', 35);
+
+-- ---------------------------------------------------------------------
+-- 4. LỊCH SỬ KHO
+-- ---------------------------------------------------------------------
+
+-- Tổng các dòng của mỗi listing = listings.stock (quy ước ở đầu file). Sắp theo thời gian.
+-- sale lúc shop xác nhận đơn (mốc packing), return lúc đơn hoàn về (mốc returned), ghi chú như
+-- hàm change_order_status. adjustment: l-pkm-pre-booster-bundle, l-op-op05-booster-pack-jp (hàng hoàn về rồi hết, tồn mẫu = 0).
+INSERT INTO inventory_transactions (listing_id, type, quantity, unit_cost, order_id, note, created_at)
+SELECT v.listing_id, v.type::inv_txn_type, v.quantity, v.unit_cost::bigint,
+       (SELECT id FROM orders WHERE order_code = v.order_code), v.note, v.created_at::timestamptz
+FROM (VALUES
+    ('l-op-st01-starter-deck',     'purchase',   12,  203000,   NULL,           'Nhập hàng đầu kỳ',                  '2026-09-25 07:00+07'),
+    ('l-op-op01-004-lp',           'purchase',   8,   5000,     NULL,           'Nhập hàng đầu kỳ',                  '2026-09-28 07:00+07'),
+    ('l-op-op01-004-nm',           'purchase',   24,  6000,     NULL,           'Nhập hàng đầu kỳ',                  '2026-09-28 07:00+07'),
+    ('l-op-op01-015-lp',           'purchase',   10,  3000,     NULL,           'Nhập hàng đầu kỳ',                  '2026-09-28 07:00+07'),
+    ('l-op-op01-015-mp',           'purchase',   3,   3000,     NULL,           'Nhập hàng đầu kỳ',                  '2026-09-28 07:00+07'),
+    ('l-op-op01-015-nm',           'purchase',   36,  4000,     NULL,           'Nhập hàng đầu kỳ',                  '2026-09-28 07:00+07'),
+    ('l-mtg-c21-263-lp',           'purchase',   6,   24000,    NULL,           'Nhập hàng đầu kỳ',                  '2026-09-30 07:00+07'),
+    ('l-mtg-c21-263-mp',           'purchase',   2,   20000,    NULL,           'Nhập hàng đầu kỳ',                  '2026-09-30 07:00+07'),
+    ('l-mtg-c21-263-nm',           'purchase',   19,  28000,    NULL,           'Nhập hàng đầu kỳ',                  '2026-09-30 07:00+07'),
+    ('l-mtg-dmu-168-lp',           'purchase',   12,  4000,     NULL,           'Nhập hàng đầu kỳ',                  '2026-09-30 07:00+07'),
+    ('l-mtg-dmu-168-nm',           'purchase',   48,  4000,     NULL,           'Nhập hàng đầu kỳ',                  '2026-09-30 07:00+07'),
+    ('l-ygo-lob-118-lp',           'purchase',   2,   210000,   NULL,           'Nhập hàng đầu kỳ',                  '2026-10-02 07:00+07'),
+    ('l-ygo-lob-118-mp',           'purchase',   1,   168000,   NULL,           'Nhập hàng đầu kỳ',                  '2026-10-02 07:00+07'),
+    ('l-ygo-lob-119-hp',           'purchase',   2,   56000,    NULL,           'Nhập hàng đầu kỳ',                  '2026-10-02 07:00+07'),
+    ('l-ygo-lob-119-lp',           'purchase',   4,   95000,    NULL,           'Nhập hàng đầu kỳ',                  '2026-10-02 07:00+07'),
+    ('l-ygo-lob-119-mp',           'purchase',   4,   78000,    NULL,           'Nhập hàng đầu kỳ',                  '2026-10-02 07:00+07'),
+    ('l-pkm-bs-058-dmg',           'purchase',   1,   34000,    NULL,           'Nhập hàng đầu kỳ',                  '2026-10-05 07:00+07'),
+    ('l-pkm-bs-058-hp',            'purchase',   2,   56000,    NULL,           'Nhập hàng đầu kỳ',                  '2026-10-05 07:00+07'),
+    ('l-pkm-bs-058-lp',            'purchase',   2,   95000,    NULL,           'Nhập hàng đầu kỳ',                  '2026-10-05 07:00+07'),
+    ('l-pkm-bs-058-mp',            'purchase',   3,   78000,    NULL,           'Nhập hàng đầu kỳ',                  '2026-10-05 07:00+07'),
+    ('l-mtg-mh2-267-lp',           'purchase',   6,   13000,    NULL,           'Nhập hàng đầu kỳ',                  '2026-10-07 07:00+07'),
+    ('l-mtg-mh2-267-nm',           'purchase',   18,  15000,    NULL,           'Nhập hàng đầu kỳ',                  '2026-10-07 07:00+07'),
+    ('l-op-op05-booster-pack-jp',  'purchase',   10,  77000,    NULL,           'Nhập hàng đầu kỳ',                  '2026-10-08 07:00+07'),
+    ('l-mtg-sta-010-lp',           'purchase',   3,   45000,    NULL,           'Nhập hàng đầu kỳ',                  '2026-10-09 07:00+07'),
+    ('l-mtg-sta-010-nm',           'purchase',   8,   53000,    NULL,           'Nhập hàng đầu kỳ',                  '2026-10-09 07:00+07'),
+    ('l-mtg-sta-042-lp',           'purchase',   2,   71000,    NULL,           'Nhập hàng đầu kỳ',                  '2026-10-09 07:00+07'),
+    ('l-mtg-sta-042-nm',           'purchase',   7,   84000,    NULL,           'Nhập hàng đầu kỳ',                  '2026-10-09 07:00+07'),
+    ('l-pkm-mew-025-lp',           'purchase',   10,  9000,     NULL,           'Nhập hàng đầu kỳ',                  '2026-10-10 07:00+07'),
+    ('l-pkm-mew-025-mp',           'purchase',   4,   8000,     NULL,           'Nhập hàng đầu kỳ',                  '2026-10-10 07:00+07'),
+    ('l-pkm-mew-025-nm',           'purchase',   28,  11000,    NULL,           'Nhập hàng đầu kỳ',                  '2026-10-10 07:00+07'),
+    ('l-pkm-mew-143-lp',           'purchase',   5,   6000,     NULL,           'Nhập hàng đầu kỳ',                  '2026-10-10 07:00+07'),
+    ('l-pkm-mew-143-nm',           'purchase',   17,  7000,     NULL,           'Nhập hàng đầu kỳ',                  '2026-10-10 07:00+07'),
+    ('l-pkm-mew-150-lp',           'purchase',   3,   27000,    NULL,           'Nhập hàng đầu kỳ',                  '2026-10-10 07:00+07'),
+    ('l-pkm-mew-150-nm',           'purchase',   7,   31000,    NULL,           'Nhập hàng đầu kỳ',                  '2026-10-10 07:00+07'),
+    ('l-op-op01-001-lp',           'purchase',   2,   36000,    NULL,           'Nhập hàng đầu kỳ',                  '2026-10-12 07:00+07'),
+    ('l-op-op01-001-nm',           'purchase',   9,   42000,    NULL,           'Nhập hàng đầu kỳ',                  '2026-10-12 07:00+07'),
+    ('l-op-op01-016-lp',           'purchase',   4,   21000,    NULL,           'Nhập hàng đầu kỳ',                  '2026-10-12 07:00+07'),
+    ('l-op-op01-016-nm',           'purchase',   12,  25000,    NULL,           'Nhập hàng đầu kỳ',                  '2026-10-12 07:00+07'),
+    ('l-mtg-m10-booster-pack',     'purchase',   2,   770000,   NULL,           'Nhập hàng đầu kỳ',                  '2026-10-13 07:00+07'),
+    ('l-ygo-mrd-138-lp',           'purchase',   1,   385000,   NULL,           'Nhập hàng đầu kỳ',                  '2026-10-14 07:00+07'),
+    ('l-ygo-mrd-138-mp',           'purchase',   3,   322000,   NULL,           'Nhập hàng đầu kỳ',                  '2026-10-14 07:00+07'),
+    ('l-pkm-pre-074-lp',           'purchase',   12,  11000,    NULL,           'Nhập hàng đầu kỳ',                  '2026-10-15 07:00+07'),
+    ('l-pkm-pre-074-mp',           'purchase',   5,   9000,     NULL,           'Nhập hàng đầu kỳ',                  '2026-10-15 07:00+07'),
+    ('l-pkm-pre-074-nm',           'purchase',   30,  13000,    NULL,           'Nhập hàng đầu kỳ',                  '2026-10-15 07:00+07'),
+    ('l-ygo-ra01-008-sr-lp',       'purchase',   4,   17000,    NULL,           'Nhập hàng đầu kỳ',                  '2026-10-16 07:00+07'),
+    ('l-ygo-ra01-008-sr-nm',       'purchase',   19,  20000,    NULL,           'Nhập hàng đầu kỳ',                  '2026-10-16 07:00+07'),
+    ('l-mtg-neo-141-lp',           'purchase',   3,   273000,   NULL,           'Nhập hàng đầu kỳ',                  '2026-10-17 07:00+07'),
+    ('l-mtg-neo-141-nm',           'purchase',   2,   322000,   NULL,           'Nhập hàng đầu kỳ',                  '2026-10-17 07:00+07'),
+    ('l-op-op05-060-lp',           'purchase',   3,   27000,    NULL,           'Nhập hàng đầu kỳ',                  '2026-10-18 07:00+07'),
+    ('l-op-op05-060-nm',           'purchase',   7,   31000,    NULL,           'Nhập hàng đầu kỳ',                  '2026-10-18 07:00+07'),
+    ('l-op-op06-022-nm',           'purchase',   6,   39000,    NULL,           'Nhập hàng đầu kỳ',                  '2026-10-18 07:00+07'),
+    ('l-pkm-evs-192-lp',           'purchase',   1,   3220000,  NULL,           'Nhập hàng đầu kỳ',                  '2026-10-19 07:00+07'),
+    ('l-pkm-evs-192-mp',           'purchase',   1,   2660000,  NULL,           'Nhập hàng đầu kỳ',                  '2026-10-19 07:00+07'),
+    ('l-pkm-evs-209-lp',           'purchase',   1,   3675000,  NULL,           'Nhập hàng đầu kỳ',                  '2026-10-19 07:00+07'),
+    ('l-pkm-evs-209-nm',           'purchase',   1,   4340000,  NULL,           'Nhập hàng đầu kỳ',                  '2026-10-19 07:00+07'),
+    ('l-acc-penny-sleeve-100',     'purchase',   122, 18000,    NULL,           'Nhập hàng đầu kỳ',                  '2026-10-20 07:00+07'),
+    ('l-acc-sleeve-inner-100',     'purchase',   50,  42000,    NULL,           'Nhập hàng đầu kỳ',                  '2026-10-20 07:00+07'),
+    ('l-acc-storage-box-800',      'purchase',   25,  49000,    NULL,           'Nhập hàng đầu kỳ',                  '2026-10-20 07:00+07'),
+    ('l-op-op01-047-lp',           'purchase',   2,   113000,   NULL,           'Nhập hàng đầu kỳ',                  '2026-10-20 07:00+07'),
+    ('l-op-op01-047-nm',           'purchase',   3,   133000,   NULL,           'Nhập hàng đầu kỳ',                  '2026-10-20 07:00+07'),
+    ('l-ygo-lob-25th-booster-box', 'purchase',   5,   1295000,  NULL,           'Nhập hàng đầu kỳ',                  '2026-10-21 07:00+07'),
+    ('l-pkm-sv08-076-lp',          'purchase',   6,   7000,     NULL,           'Nhập hàng đầu kỳ',                  '2026-10-22 07:00+07'),
+    ('l-pkm-sv08-076-nm',          'purchase',   18,  8000,     NULL,           'Nhập hàng đầu kỳ',                  '2026-10-22 07:00+07'),
+    ('l-mtg-mh3-199-lp',           'purchase',   1,   175000,   NULL,           'Nhập hàng đầu kỳ',                  '2026-10-24 07:00+07'),
+    ('l-mtg-mh3-199-nm',           'purchase',   4,   203000,   NULL,           'Nhập hàng đầu kỳ',                  '2026-10-24 07:00+07'),
+    ('l-pkm-twm-216-nm',           'purchase',   2,   546000,   NULL,           'Nhập hàng đầu kỳ',                  '2026-10-25 07:00+07'),
+    ('l-ygo-lob-006-lp',           'purchase',   2,   287000,   NULL,           'Nhập hàng đầu kỳ',                  '2026-10-26 07:00+07'),
+    ('l-ygo-lob-006-mp',           'purchase',   1,   238000,   NULL,           'Nhập hàng đầu kỳ',                  '2026-10-26 07:00+07'),
+    ('l-ygo-lob-006-nm',           'purchase',   1,   336000,   NULL,           'Nhập hàng đầu kỳ',                  '2026-10-26 07:00+07'),
+    ('l-ygo-lob-124-hp',           'purchase',   1,   875000,   NULL,           'Nhập hàng đầu kỳ',                  '2026-10-26 07:00+07'),
+    ('l-ygo-lob-124-lp',           'purchase',   1,   1505000,  NULL,           'Nhập hàng đầu kỳ',                  '2026-10-26 07:00+07'),
+    ('l-pkm-evs-218-psa9',         'purchase',   1,   19250000, NULL,           'Nhập hàng đầu kỳ',                  '2026-10-27 07:00+07'),
+    ('l-acc-binder-4-pocket',      'purchase',   9,   154000,   NULL,           'Nhập hàng đầu kỳ',                  '2026-10-28 07:00+07'),
+    ('l-pkm-mew-198-nm',           'purchase',   2,   1015000,  NULL,           'Nhập hàng đầu kỳ',                  '2026-10-28 07:00+07'),
+    ('l-pkm-mew-200-lp',           'purchase',   2,   924000,   NULL,           'Nhập hàng đầu kỳ',                  '2026-10-28 07:00+07'),
+    ('l-pkm-mew-200-nm',           'purchase',   1,   1085000,  NULL,           'Nhập hàng đầu kỳ',                  '2026-10-28 07:00+07'),
+    ('l-ygo-lob-070-cgc85',        'purchase',   1,   5180000,  NULL,           'Nhập hàng đầu kỳ',                  '2026-10-29 07:00+07'),
+    ('l-pkm-paf-131-lp',           'purchase',   2,   71000,    NULL,           'Nhập hàng đầu kỳ',                  '2026-10-30 07:00+07'),
+    ('l-pkm-paf-131-nm',           'purchase',   7,   84000,    NULL,           'Nhập hàng đầu kỳ',                  '2026-10-30 07:00+07'),
+    ('l-pkm-pre-booster-bundle',   'purchase',   2,   1155000,  NULL,           'Nhập hàng đầu kỳ',                  '2026-10-30 07:00+07'),
+    ('l-mtg-m10-146-cgc95',        'purchase',   1,   336000,   NULL,           'Nhập hàng đầu kỳ',                  '2026-10-31 07:00+07'),
+    ('l-ygo-macr-036-lp',          'purchase',   2,   308000,   NULL,           'Nhập hàng đầu kỳ',                  '2026-11-01 07:00+07'),
+    ('l-ygo-macr-036-nm',          'purchase',   2,   364000,   NULL,           'Nhập hàng đầu kỳ',                  '2026-11-01 07:00+07'),
+    ('l-pkm-bs-002-hp',            'purchase',   1,   1260000,  NULL,           'Nhập hàng đầu kỳ',                  '2026-11-02 07:00+07'),
+    ('l-pkm-bs-002-lp',            'purchase',   1,   2135000,  NULL,           'Nhập hàng đầu kỳ',                  '2026-11-02 07:00+07'),
+    ('l-pkm-bs-002-mp',            'purchase',   2,   1750000,  NULL,           'Nhập hàng đầu kỳ',                  '2026-11-02 07:00+07'),
+    ('l-mtg-mh2-032-nm',           'purchase',   2,   483000,   NULL,           'Nhập hàng đầu kỳ',                  '2026-11-03 07:00+07'),
+    ('l-mtg-mh2-138-lp',           'purchase',   3,   833000,   NULL,           'Nhập hàng đầu kỳ',                  '2026-11-03 07:00+07'),
+    ('l-mtg-mh2-138-nm',           'purchase',   1,   980000,   NULL,           'Nhập hàng đầu kỳ',                  '2026-11-03 07:00+07'),
+    ('l-pkm-mew-201-lp',           'purchase',   1,   742000,   NULL,           'Nhập hàng đầu kỳ',                  '2026-11-03 07:00+07'),
+    ('l-pkm-mew-201-nm',           'purchase',   1,   875000,   NULL,           'Nhập hàng đầu kỳ',                  '2026-11-03 07:00+07'),
+    ('l-op-op01-094-nm',           'purchase',   2,   182000,   NULL,           'Nhập hàng đầu kỳ',                  '2026-11-04 07:00+07'),
+    ('l-acc-binder',               'purchase',   7,   273000,   NULL,           'Nhập hàng đầu kỳ',                  '2026-11-05 07:00+07'),
+    ('l-acc-sleeve',               'purchase',   41,  84000,    NULL,           'Nhập hàng đầu kỳ',                  '2026-11-05 07:00+07'),
+    ('l-acc-sleeve-gloss-100',     'purchase',   35,  77000,    NULL,           'Nhập hàng đầu kỳ',                  '2026-11-05 07:00+07'),
+    ('l-acc-sleeve-small-60',      'purchase',   23,  67000,    NULL,           'Nhập hàng đầu kỳ',                  '2026-11-05 07:00+07'),
+    ('l-acc-toploader',            'purchase',   62,  31000,    NULL,           'Nhập hàng đầu kỳ',                  '2026-11-05 07:00+07'),
+    ('l-acc-toploader-55pt',       'purchase',   31,  46000,    NULL,           'Nhập hàng đầu kỳ',                  '2026-11-05 07:00+07'),
+    ('l-pkm-twm-214-lp',           'purchase',   2,   1400000,  NULL,           'Nhập hàng đầu kỳ',                  '2026-11-05 07:00+07'),
+    ('l-pkm-twm-214-nm',           'purchase',   1,   1645000,  NULL,           'Nhập hàng đầu kỳ',                  '2026-11-05 07:00+07'),
+    ('l-op-op09-001-nm',           'purchase',   6,   49000,    NULL,           'Nhập hàng đầu kỳ',                  '2026-11-06 07:00+07'),
+    ('l-ygo-ra02-booster-box',     'purchase',   3,   1505000,  NULL,           'Nhập hàng đầu kỳ',                  '2026-11-07 07:00+07'),
+    ('l-mtg-blb-play-booster-box', 'purchase',   3,   2555000,  NULL,           'Nhập hàng đầu kỳ',                  '2026-11-08 07:00+07'),
+    ('l-pkm-mew-205-nm',           'purchase',   3,   805000,   NULL,           'Nhập hàng đầu kỳ',                  '2026-11-08 07:00+07'),
+    ('l-pkm-mew-booster-bundle',   'purchase',   7,   945000,   NULL,           'Nhập hàng đầu kỳ',                  '2026-11-09 07:00+07'),
+    ('l-pkm-mew-etb',              'purchase',   3,   1365000,  NULL,           'Nhập hàng đầu kỳ',                  '2026-11-09 07:00+07'),
+    ('l-ygo-lob-070-dmg',          'purchase',   1,   357000,   NULL,           'Nhập hàng đầu kỳ',                  '2026-11-09 07:00+07'),
+    ('l-ygo-lob-070-lp',           'purchase',   1,   1015000,  NULL,           'Nhập hàng đầu kỳ',                  '2026-11-09 07:00+07'),
+    ('l-ygo-lob-070-mp',           'purchase',   2,   833000,   NULL,           'Nhập hàng đầu kỳ',                  '2026-11-09 07:00+07'),
+    ('l-mtg-m10-146-lp',           'purchase',   8,   49000,    NULL,           'Nhập hàng đầu kỳ',                  '2026-11-10 07:00+07'),
+    ('l-mtg-m10-146-nm',           'purchase',   16,  63000,    NULL,           'Nhập hàng đầu kỳ',                  '2026-11-10 07:00+07'),
+    ('l-op-op07-booster-box',      'purchase',   2,   2030000,  NULL,           'Nhập hàng đầu kỳ',                  '2026-11-10 07:00+07'),
+    ('l-pkm-evs-212-nm',           'purchase',   1,   6160000,  NULL,           'Nhập hàng đầu kỳ',                  '2026-11-11 07:00+07'),
+    ('l-pkm-evs-218-lp',           'purchase',   1,   12810000, NULL,           'Nhập hàng đầu kỳ',                  '2026-11-11 07:00+07'),
+    ('l-pkm-mew-199-nm',           'purchase',   3,   2310000,  NULL,           'Nhập hàng đầu kỳ',                  '2026-11-11 09:00+07'),
+    ('l-pkm-sv08-057-lp',          'purchase',   4,   57000,    NULL,           'Nhập hàng đầu kỳ',                  '2026-11-12 07:00+07'),
+    ('l-pkm-sv08-057-nm',          'purchase',   9,   67000,    NULL,           'Nhập hàng đầu kỳ',                  '2026-11-12 07:00+07'),
+    ('l-ygo-macr-036-psa10',       'purchase',   1,   1540000,  NULL,           'Nhập hàng đầu kỳ',                  '2026-11-12 07:00+07'),
+    ('l-acc-toploader',            'sale',       -2,  NULL,     'CV261112-001', 'Đơn CV261112-001',                  '2026-11-12 23:15+07'),
+    ('l-pkm-mew-199-nm',           'sale',       -1,  NULL,     'CV261112-001', 'Đơn CV261112-001',                  '2026-11-12 23:15+07'),
+    ('l-op-op06-118-nm',           'purchase',   1,   2660000,  NULL,           'Nhập hàng đầu kỳ',                  '2026-11-13 07:00+07'),
+    ('l-pkm-sv08-bb',              'purchase',   4,   3220000,  NULL,           'Nhập hàng đầu kỳ',                  '2026-11-13 09:00+07'),
+    ('l-mtg-ltr-103-lp',           'purchase',   2,   427000,   NULL,           'Nhập hàng đầu kỳ',                  '2026-11-14 07:00+07'),
+    ('l-mtg-ltr-103-nm',           'purchase',   4,   504000,   NULL,           'Nhập hàng đầu kỳ',                  '2026-11-14 07:00+07'),
+    ('l-mtg-ltr-246-lp',           'purchase',   1,   1043000,  NULL,           'Nhập hàng đầu kỳ',                  '2026-11-14 07:00+07'),
+    ('l-mtg-ltr-246-nm',           'purchase',   2,   1225000,  NULL,           'Nhập hàng đầu kỳ',                  '2026-11-14 07:00+07'),
+    ('l-pkm-pre-144-lp',           'purchase',   1,   2310000,  NULL,           'Nhập hàng đầu kỳ',                  '2026-11-14 07:00+07'),
+    ('l-pkm-mew-booster-bundle',   'sale',       -2,  NULL,     'CV261114-002', 'Đơn CV261114-002',                  '2026-11-14 12:40+07'),
+    ('l-pkm-sv08-bb',              'sale',       -1,  NULL,     'CV261114-002', 'Đơn CV261114-002',                  '2026-11-14 12:40+07'),
+    ('l-mtg-sta-010-jp-nm',        'purchase',   2,   238000,   NULL,           'Nhập hàng đầu kỳ',                  '2026-11-15 07:00+07'),
+    ('l-pkm-sv08-booster-pack',    'purchase',   48,  88000,    NULL,           'Nhập hàng đầu kỳ',                  '2026-11-15 07:00+07'),
+    ('l-ygo-lob-001-hp',           'purchase',   2,   665000,   NULL,           'Nhập hàng đầu kỳ',                  '2026-11-15 07:00+07'),
+    ('l-ygo-lob-001-lp',           'purchase',   1,   1330000,  NULL,           'Nhập hàng đầu kỳ',                  '2026-11-15 07:00+07'),
+    ('l-pkm-evs-218-psa9',         'sale',       -1,  NULL,     'CV261115-003', 'Đơn CV261115-003',                  '2026-11-16 01:05+07'),
+    ('l-pkm-paf-232-nm',           'purchase',   2,   1155000,  NULL,           'Nhập hàng đầu kỳ',                  '2026-11-16 07:00+07'),
+    ('l-pkm-paf-234-lp',           'purchase',   1,   1645000,  NULL,           'Nhập hàng đầu kỳ',                  '2026-11-16 07:00+07'),
+    ('l-pkm-paf-234-nm',           'purchase',   1,   1925000,  NULL,           'Nhập hàng đầu kỳ',                  '2026-11-16 07:00+07'),
+    ('l-pkm-pre-booster-bundle',   'sale',       -2,  NULL,     'CV261116-004', 'Đơn CV261116-004',                  '2026-11-16 18:00+07'),
+    ('l-op-op01-121-lp',           'purchase',   1,   777000,   NULL,           'Nhập hàng đầu kỳ',                  '2026-11-17 07:00+07'),
+    ('l-op-op01-121-nm',           'purchase',   1,   910000,   NULL,           'Nhập hàng đầu kỳ',                  '2026-11-17 07:00+07'),
+    ('l-acc-sleeve',               'sale',       -1,  NULL,     'CV261117-005', 'Đơn CV261117-005',                  '2026-11-17 16:30+07'),
+    ('l-pkm-mew-025-nm',           'sale',       -4,  NULL,     'CV261117-005', 'Đơn CV261117-005',                  '2026-11-17 16:30+07'),
+    ('l-pkm-mew-143-nm',           'sale',       -2,  NULL,     'CV261117-005', 'Đơn CV261117-005',                  '2026-11-17 16:30+07'),
+    ('l-acc-card-saver-50',        'purchase',   18,  67000,    NULL,           'Nhập hàng đầu kỳ',                  '2026-11-18 07:00+07'),
+    ('l-pkm-mew-203-nm',           'purchase',   1,   1470000,  NULL,           'Nhập hàng đầu kỳ',                  '2026-11-18 07:00+07'),
+    ('l-ygo-lob-005-lp',           'purchase',   2,   770000,   NULL,           'Nhập hàng đầu kỳ',                  '2026-11-18 07:00+07'),
+    ('l-ygo-lob-005-mp',           'purchase',   6,   595000,   NULL,           'Nhập hàng đầu kỳ',                  '2026-11-18 07:00+07'),
+    ('l-mtg-c21-263-nm',           'sale',       -1,  NULL,     'CV261118-006', 'Đơn CV261118-006',                  '2026-11-18 13:12+07'),
+    ('l-mtg-m10-146-nm',           'sale',       -4,  NULL,     'CV261118-006', 'Đơn CV261118-006',                  '2026-11-18 13:12+07'),
+    ('l-mtg-mh3-collector-box',    'purchase',   1,   6580000,  NULL,           'Nhập hàng đầu kỳ',                  '2026-11-19 07:00+07'),
+    ('l-pkm-mew-199-cgc10',        'purchase',   1,   6020000,  NULL,           'Nhập hàng đầu kỳ',                  '2026-11-19 07:00+07'),
+    ('l-op-op05-119-nm',           'purchase',   2,   4620000,  NULL,           'Nhập hàng đầu kỳ',                  '2026-11-19 09:00+07'),
+    ('l-op-op07-051-lp',           'purchase',   1,   280000,   NULL,           'Nhập hàng đầu kỳ',                  '2026-11-20 07:00+07'),
+    ('l-op-op07-051-nm',           'purchase',   3,   329000,   NULL,           'Nhập hàng đầu kỳ',                  '2026-11-20 07:00+07'),
+    ('l-pkm-evs-215-nm',           'purchase',   1,   29400000, NULL,           'Nhập hàng đầu kỳ',                  '2026-11-20 07:00+07'),
+    ('l-pkm-pre-booster-bundle',   'return',     2,   NULL,     'CV261116-004', 'Hoàn đơn CV261116-004',             '2026-11-20 17:00+07'),
+    ('l-op-op05-119-nm',           'sale',       -1,  NULL,     'CV261120-007', 'Đơn CV261120-007',                  '2026-11-20 22:48+07'),
+    ('l-op-op01-120-bgs95',        'purchase',   1,   4340000,  NULL,           'Nhập hàng đầu kỳ',                  '2026-11-21 07:00+07'),
+    ('l-pkm-pre-167-nm',           'purchase',   2,   1540000,  NULL,           'Nhập hàng đầu kỳ',                  '2026-11-21 07:00+07'),
+    ('l-ygo-lob-005-mp',           'sale',       -1,  NULL,     'CV261121-008', 'Đơn CV261121-008',                  '2026-11-21 11:55+07'),
+    ('l-ygo-lob-119-lp',           'sale',       -1,  NULL,     'CV261121-008', 'Đơn CV261121-008',                  '2026-11-21 11:55+07'),
+    ('l-pkm-pre-booster-bundle',   'adjustment', -2,  NULL,     NULL,           'Kiểm kho: chỉnh tồn về số thực tế', '2026-11-21 17:00+07'),
+    ('l-mtg-mh2-138-psa10',        'purchase',   1,   3220000,  NULL,           'Nhập hàng đầu kỳ',                  '2026-11-22 07:00+07'),
+    ('l-pkm-sv2a-booster-box-jp',  'purchase',   2,   2660000,  NULL,           'Nhập hàng đầu kỳ',                  '2026-11-22 07:00+07'),
+    ('l-pkm-pre-etb',              'purchase',   3,   1680000,  NULL,           'Nhập hàng đầu kỳ',                  '2026-11-22 09:00+07'),
+    ('l-pkm-pre-etb',              'sale',       -1,  NULL,     'CV261122-009', 'Đơn CV261122-009',                  '2026-11-23 00:30+07'),
+    ('l-pkm-s6a-095-jp-nm',        'purchase',   1,   20300000, NULL,           'Nhập hàng đầu kỳ',                  '2026-11-23 07:00+07'),
+    ('l-pkm-sv08-booster-pack',    'sale',       -10, NULL,     'CV261123-010', 'Đơn CV261123-010',                  '2026-11-23 14:20+07'),
+    ('l-pkm-mew-166-lp',           'purchase',   1,   252000,   NULL,           'Nhập hàng đầu kỳ',                  '2026-11-24 07:00+07'),
+    ('l-pkm-mew-166-nm',           'purchase',   3,   294000,   NULL,           'Nhập hàng đầu kỳ',                  '2026-11-24 07:00+07'),
+    ('l-ygo-ra01-008-qcsr-nm',     'purchase',   1,   875000,   NULL,           'Nhập hàng đầu kỳ',                  '2026-11-24 07:00+07'),
+    ('l-ygo-ra01-054-nm',          'purchase',   2,   476000,   NULL,           'Nhập hàng đầu kỳ',                  '2026-11-24 07:00+07'),
+    ('l-acc-binder',               'sale',       -1,  NULL,     'CV261124-011', 'Đơn CV261124-011',                  '2026-11-24 17:10+07'),
+    ('l-acc-penny-sleeve-100',     'sale',       -2,  NULL,     'CV261124-011', 'Đơn CV261124-011',                  '2026-11-24 17:10+07'),
+    ('l-op-op01-120-cn-nm',        'purchase',   2,   665000,   NULL,           'Nhập hàng đầu kỳ',                  '2026-11-25 07:00+07'),
+    ('l-op-op01-001-nm',           'sale',       -1,  NULL,     'CV261125-012', 'Đơn CV261125-012',                  '2026-11-25 23:20+07'),
+    ('l-op-op01-016-nm',           'sale',       -2,  NULL,     'CV261125-012', 'Đơn CV261125-012',                  '2026-11-25 23:20+07'),
+    ('l-op-op05-119-cn-nm',        'purchase',   1,   1715000,  NULL,           'Nhập hàng đầu kỳ',                  '2026-11-26 07:00+07'),
+    ('l-pkm-bs-004-psa8',          'purchase',   1,   23100000, NULL,           'Nhập hàng đầu kỳ',                  '2026-11-26 07:00+07'),
+    ('l-pkm-pre-156-lp',           'purchase',   1,   3815000,  NULL,           'Nhập hàng đầu kỳ',                  '2026-11-27 07:00+07'),
+    ('l-pkm-pre-156-nm',           'purchase',   2,   4480000,  NULL,           'Nhập hàng đầu kỳ',                  '2026-11-27 07:00+07'),
+    ('l-ygo-lob-001-psa7',         'purchase',   1,   12600000, NULL,           'Nhập hàng đầu kỳ',                  '2026-11-27 07:00+07'),
+    ('l-pkm-sv08-booster-pack',    'return',     10,  NULL,     'CV261123-010', 'Hoàn đơn CV261123-010',             '2026-11-27 13:20+07'),
+    ('l-mtg-ltr-103-nm',           'sale',       -1,  NULL,     'CV261127-014', 'Đơn CV261127-014',                  '2026-11-27 19:40+07'),
+    ('l-mtg-mh2-138-lp',           'sale',       -1,  NULL,     'CV261127-014', 'Đơn CV261127-014',                  '2026-11-27 19:40+07'),
+    ('l-op-op09-booster-box-jp',   'purchase',   6,   1855000,  NULL,           'Nhập hàng đầu kỳ',                  '2026-11-28 07:00+07'),
+    ('l-pkm-obf-223-lp',           'purchase',   2,   2520000,  NULL,           'Nhập hàng đầu kỳ',                  '2026-11-28 07:00+07'),
+    ('l-pkm-obf-223-nm',           'purchase',   1,   2940000,  NULL,           'Nhập hàng đầu kỳ',                  '2026-11-28 07:00+07'),
+    ('l-pkm-bs-002-lp',            'sale',       -1,  NULL,     'CV261128-015', 'Đơn CV261128-015',                  '2026-11-28 15:00+07'),
+    ('l-mtg-mh3-038-lp',           'purchase',   1,   581000,   NULL,           'Nhập hàng đầu kỳ',                  '2026-11-29 07:00+07'),
+    ('l-mtg-mh3-038-nm',           'purchase',   2,   686000,   NULL,           'Nhập hàng đầu kỳ',                  '2026-11-29 07:00+07'),
+    ('l-pkm-mew-199-lp',           'purchase',   1,   1960000,  NULL,           'Nhập hàng đầu kỳ',                  '2026-11-29 07:00+07'),
+    ('l-pkm-pre-156-nm',           'sale',       -1,  NULL,     'CV261129-016', 'Đơn CV261129-016',                  '2026-11-29 13:30+07'),
+    ('l-acc-deck-box-100',         'purchase',   15,  126000,   NULL,           'Nhập hàng đầu kỳ',                  '2026-11-30 07:00+07'),
+    ('l-acc-playmat-60x35',        'purchase',   8,   245000,   NULL,           'Nhập hàng đầu kỳ',                  '2026-11-30 07:00+07'),
+    ('l-pkm-sv08-242-nm',          'purchase',   4,   294000,   NULL,           'Nhập hàng đầu kỳ',                  '2026-11-30 07:00+07'),
+    ('l-op-op05-booster-pack-jp',  'sale',       -10, NULL,     'CV261130-017', 'Đơn CV261130-017',                  '2026-11-30 20:45+07'),
+    ('l-mtg-dmu-107-nm',           'purchase',   2,   1260000,  NULL,           'Nhập hàng đầu kỳ',                  '2026-12-01 07:00+07'),
+    ('l-pkm-sv2a-201-jp-nm',       'purchase',   2,   1610000,  NULL,           'Nhập hàng đầu kỳ',                  '2026-12-01 07:00+07'),
+    ('l-acc-sleeve-small-60',      'sale',       -1,  NULL,     'CV261201-018', 'Đơn CV261201-018',                  '2026-12-02 00:15+07'),
+    ('l-ygo-ra01-008-sr-nm',       'sale',       -3,  NULL,     'CV261201-018', 'Đơn CV261201-018',                  '2026-12-02 00:15+07'),
+    ('l-op-op01-025-nm',           'purchase',   4,   455000,   NULL,           'Nhập hàng đầu kỳ',                  '2026-12-02 07:00+07'),
+    ('l-pkm-pre-155-nm',           'purchase',   2,   6230000,  NULL,           'Nhập hàng đầu kỳ',                  '2026-12-02 07:00+07'),
+    ('l-ygo-qccu-001-jp-nm',       'purchase',   1,   2380000,  NULL,           'Nhập hàng đầu kỳ',                  '2026-12-02 07:00+07'),
+    ('l-ygo-qccu-005-jp-lp',       'purchase',   1,   1680000,  NULL,           'Nhập hàng đầu kỳ',                  '2026-12-02 07:00+07'),
+    ('l-ygo-qccu-005-jp-nm',       'purchase',   2,   1960000,  NULL,           'Nhập hàng đầu kỳ',                  '2026-12-02 07:00+07'),
+    ('l-op-op09-booster-box-jp',   'sale',       -2,  NULL,     'CV261202-019', 'Đơn CV261202-019',                  '2026-12-02 12:20+07'),
+    ('l-op-op05-119-jp-nm',        'purchase',   2,   3710000,  NULL,           'Nhập hàng đầu kỳ',                  '2026-12-03 07:00+07'),
+    ('l-ygo-lob-070-cgc85',        'sale',       -1,  NULL,     'CV261203-021', 'Đơn CV261203-021',                  '2026-12-04 02:10+07'),
+    ('l-pkm-sv8a-217-jp-nm',       'purchase',   1,   9450000,  NULL,           'Nhập hàng đầu kỳ',                  '2026-12-04 07:00+07'),
+    ('l-ygo-lob-005-psa8',         'purchase',   1,   6860000,  NULL,           'Nhập hàng đầu kỳ',                  '2026-12-04 07:00+07'),
+    ('l-op-op05-booster-pack-jp',  'return',     10,  NULL,     'CV261130-017', 'Hoàn đơn CV261130-017',             '2026-12-04 19:45+07'),
+    ('l-op-op09-118-nm',           'purchase',   2,   2870000,  NULL,           'Nhập hàng đầu kỳ',                  '2026-12-05 07:00+07'),
+    ('l-pkm-pre-161-bgs95',        'purchase',   1,   21700000, NULL,           'Nhập hàng đầu kỳ',                  '2026-12-05 07:00+07'),
+    ('l-pkm-sv8-132-nm',           'purchase',   3,   1820000,  NULL,           'Nhập hàng đầu kỳ',                  '2026-12-05 07:00+07'),
+    ('l-pkm-bs-002-lp',            'return',     1,   NULL,     'CV261128-015', 'Hoàn đơn CV261128-015',             '2026-12-05 14:00+07'),
+    ('l-mtg-dmu-168-nm',           'sale',       -8,  NULL,     'CV261205-022', 'Đơn CV261205-022',                  '2026-12-05 14:25+07'),
+    ('l-mtg-mh2-267-nm',           'sale',       -4,  NULL,     'CV261205-022', 'Đơn CV261205-022',                  '2026-12-05 14:25+07'),
+    ('l-op-op05-booster-pack-jp',  'adjustment', -10, NULL,     NULL,           'Kiểm kho: chỉnh tồn về số thực tế', '2026-12-05 19:45+07'),
+    ('l-op-op01-120-nm',           'purchase',   1,   1470000,  NULL,           'Nhập hàng đầu kỳ',                  '2026-12-06 07:00+07'),
+    ('l-op-op05-119-psa10',        'purchase',   1,   12950000, NULL,           'Nhập hàng đầu kỳ',                  '2026-12-06 07:00+07'),
+    ('l-pkm-sv08-239-lp',          'purchase',   1,   805000,   NULL,           'Nhập hàng đầu kỳ',                  '2026-12-06 07:00+07'),
+    ('l-pkm-sv08-239-nm',          'purchase',   3,   945000,   NULL,           'Nhập hàng đầu kỳ',                  '2026-12-06 07:00+07'),
+    ('l-pkm-twm-214-lp',           'sale',       -1,  NULL,     'CV261206-023', 'Đơn CV261206-023',                  '2026-12-06 18:50+07'),
+    ('l-op-op05-119-lp',           'purchase',   1,   3920000,  NULL,           'Nhập hàng đầu kỳ',                  '2026-12-07 07:00+07'),
+    ('l-pkm-obf-223-psa10',        'purchase',   1,   8750000,  NULL,           'Nhập hàng đầu kỳ',                  '2026-12-07 07:00+07'),
+    ('l-acc-deck-box-100',         'sale',       -1,  NULL,     'CV261207-024', 'Đơn CV261207-024',                  '2026-12-07 11:30+07'),
+    ('l-pkm-mew-etb',              'sale',       -1,  NULL,     'CV261207-024', 'Đơn CV261207-024',                  '2026-12-07 11:30+07'),
+    ('l-op-op01-004-nm',           'sale',       -4,  NULL,     'CV261207-025', 'Đơn CV261207-025',                  '2026-12-07 23:00+07'),
+    ('l-op-op01-015-nm',           'sale',       -4,  NULL,     'CV261207-025', 'Đơn CV261207-025',                  '2026-12-07 23:00+07'),
+    ('l-op-op06-022-nm',           'sale',       -1,  NULL,     'CV261207-025', 'Đơn CV261207-025',                  '2026-12-07 23:00+07'),
+    ('l-pkm-sv08-238-lp',          'purchase',   1,   2030000,  NULL,           'Nhập hàng đầu kỳ',                  '2026-12-08 07:00+07'),
+    ('l-pkm-sv08-238-nm',          'purchase',   2,   2450000,  NULL,           'Nhập hàng đầu kỳ',                  '2026-12-08 07:00+07'),
+    ('l-pkm-sv08-238-psa10',       'purchase',   1,   4830000,  NULL,           'Nhập hàng đầu kỳ',                  '2026-12-08 07:00+07'),
+    ('l-pkm-sv08-247-nm',          'purchase',   1,   735000,   NULL,           'Nhập hàng đầu kỳ',                  '2026-12-08 07:00+07'),
+    ('l-pkm-sv08-239-nm',          'sale',       -1,  NULL,     'CV261208-026', 'Đơn CV261208-026',                  '2026-12-08 12:15+07'),
+    ('l-pkm-pre-155-nm',           'sale',       -1,  NULL,     'CV261208-027', 'Đơn CV261208-027',                  '2026-12-08 22:40+07'),
+    ('l-pkm-evs-215-psa10',        'purchase',   1,   64400000, NULL,           'Nhập hàng đầu kỳ',                  '2026-12-09 07:00+07'),
+    ('l-pkm-pre-161-nm',           'purchase',   1,   17150000, NULL,           'Nhập hàng đầu kỳ',                  '2026-12-09 07:00+07'),
+    ('l-pkm-stt-bb',               'purchase',   32,  2023000,  NULL,           'Nhập hàng đầu kỳ',                  '2026-12-09 07:00+07'),
+    ('l-pkm-stt-etb',              'purchase',   21,  1085000,  NULL,           'Nhập hàng đầu kỳ',                  '2026-12-09 07:00+07'),
+    ('l-acc-playmat-60x35',        'sale',       -1,  NULL,     'CV261209-028', 'Đơn CV261209-028',                  '2026-12-09 11:10+07'),
+    ('l-mtg-sta-042-nm',           'sale',       -2,  NULL,     'CV261209-028', 'Đơn CV261209-028',                  '2026-12-09 11:10+07'),
+    ('l-pkm-stt-bb',               'sale',       -2,  NULL,     'CV261209-029', 'Đơn CV261209-029',                  '2026-12-09 12:00+07'),
+    ('l-pkm-stt-etb',              'sale',       -1,  NULL,     'CV261209-030', 'Đơn CV261209-030',                  '2026-12-09 14:30+07')
+) AS v(listing_id, type, quantity, unit_cost, order_code, note, created_at);
+
+-- ---------------------------------------------------------------------
+-- 5. TỰ KIỂM: sai ở đâu thì RAISE EXCEPTION, cả file không ghi gì
+-- ---------------------------------------------------------------------
+
+DO $$
+DECLARE
+    v_bad bigint;
+BEGIN
+    -- Số dòng từng bảng
+    IF (SELECT count(*) FROM games) <> 4 THEN RAISE EXCEPTION 'Seed: bảng games phải có 4 dòng'; END IF;
+    IF (SELECT count(*) FROM card_sets) <> 34 THEN RAISE EXCEPTION 'Seed: bảng card_sets phải có 34 dòng'; END IF;
+    IF (SELECT count(*) FROM cards) <> 85 THEN RAISE EXCEPTION 'Seed: bảng cards phải có 85 dòng'; END IF;
+    IF (SELECT count(*) FROM product_types) <> 17 THEN RAISE EXCEPTION 'Seed: bảng product_types phải có 17 dòng'; END IF;
+    IF (SELECT count(*) FROM products) <> 135 THEN RAISE EXCEPTION 'Seed: bảng products phải có 135 dòng'; END IF;
+    IF (SELECT count(*) FROM listings) <> 205 THEN RAISE EXCEPTION 'Seed: bảng listings phải có 205 dòng'; END IF;
+    IF (SELECT count(*) FROM price_history) <> 714 THEN RAISE EXCEPTION 'Seed: bảng price_history phải có 714 dòng'; END IF;
+    IF (SELECT count(*) FROM orders) <> 35 THEN RAISE EXCEPTION 'Seed: bảng orders phải có 35 dòng'; END IF;
+    IF (SELECT count(*) FROM order_items) <> 52 THEN RAISE EXCEPTION 'Seed: bảng order_items phải có 52 dòng'; END IF;
+    IF (SELECT count(*) FROM order_events) <> 109 THEN RAISE EXCEPTION 'Seed: bảng order_events phải có 109 dòng'; END IF;
+    IF (SELECT count(*) FROM order_code_counters) <> 26 THEN RAISE EXCEPTION 'Seed: bảng order_code_counters phải có 26 dòng'; END IF;
+    IF (SELECT count(*) FROM inventory_transactions) <> 245 THEN RAISE EXCEPTION 'Seed: bảng inventory_transactions phải có 245 dòng'; END IF;
+
+    -- Thẻ lẻ / slab phải gắn lá bài; mọi hàng trừ phụ kiện phải gắn set
+    SELECT count(*) INTO v_bad
+    FROM products p JOIN product_types t ON t.id = p.type_id
+    WHERE (t.category IN ('single', 'graded') AND p.card_id IS NULL)
+       OR (t.category <> 'accessory' AND p.set_id IS NULL)
+       OR (t.category = 'accessory' AND (p.set_id IS NOT NULL OR p.card_id IS NOT NULL))
+       OR (t.category = 'graded') <> (p.grading_company IS NOT NULL);
+    IF v_bad > 0 THEN RAISE EXCEPTION 'Seed: % sản phẩm gắn sai set / lá bài / loại', v_bad; END IF;
+
+    -- Tồn kho = tổng lịch sử kho
+    SELECT count(*) INTO v_bad
+    FROM listings l
+    LEFT JOIN (SELECT listing_id, SUM(quantity) AS qty FROM inventory_transactions GROUP BY listing_id) t ON t.listing_id = l.id
+    WHERE l.stock <> COALESCE(t.qty, 0);
+    IF v_bad > 0 THEN RAISE EXCEPTION 'Seed: % listing có stock khác tổng lịch sử kho', v_bad; END IF;
+
+    -- Hàng đang giữ = tổng số lượng của đơn pending
+    SELECT count(*) INTO v_bad
+    FROM listings l
+    LEFT JOIN (SELECT i.listing_id, SUM(i.quantity) AS qty
+               FROM order_items i JOIN orders o ON o.id = i.order_id
+               WHERE o.status = 'pending' GROUP BY i.listing_id) r ON r.listing_id = l.id
+    WHERE l.reserved <> COALESCE(r.qty, 0);
+    IF v_bad > 0 THEN RAISE EXCEPTION 'Seed: % listing có reserved khác đơn pending', v_bad; END IF;
+
+    -- Tạm tính = tổng dòng hàng; dòng hàng đúng sản phẩm của listing
+    SELECT count(*) INTO v_bad
+    FROM orders o
+    JOIN (SELECT order_id, SUM(unit_price * quantity) AS amount FROM order_items GROUP BY order_id) i ON i.order_id = o.id
+    WHERE o.subtotal <> i.amount;
+    IF v_bad > 0 THEN RAISE EXCEPTION 'Seed: % đơn có subtotal khác tổng dòng hàng', v_bad; END IF;
+
+    SELECT count(*) INTO v_bad
+    FROM order_items i JOIN listings l ON l.id = i.listing_id
+    WHERE l.product_id <> i.product_id OR l.condition IS DISTINCT FROM i.condition;
+    IF v_bad > 0 THEN RAISE EXCEPTION 'Seed: % dòng hàng không khớp listing', v_bad; END IF;
+END $$;
 
 COMMIT;

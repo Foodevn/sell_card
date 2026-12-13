@@ -101,3 +101,26 @@ export interface UserStatsDto {
   byRole: Record<UserRole, number>;
   byStatus: Record<UserStatus, number>;
 }
+
+/** Body của PATCH /api/admin/users/:id — mỗi lần một việc: `{ role }` (đổi vai trò) hoặc `{ locked }` (khóa / mở khóa). */
+export type UpdateUserInputDto = { action: "role"; role: UserRole } | { action: "lock"; locked: boolean };
+
+export function parseUpdateUserInput(body: unknown): ParseResult<UpdateUserInputDto> {
+  if (typeof body !== "object" || body === null || Array.isArray(body)) {
+    return { ok: false, error: "Dữ liệu gửi lên không hợp lệ." };
+  }
+  const { role, locked } = body as Record<string, unknown>;
+
+  if (role !== undefined && locked !== undefined) {
+    return { ok: false, error: "Mỗi lần chỉ đổi vai trò hoặc khóa / mở khóa, không làm cả hai." };
+  }
+  if (role !== undefined) {
+    if (typeof role !== "string" || !isUserRole(role)) return { ok: false, error: `Vai trò không hợp lệ: ${String(role)}.` };
+    return { ok: true, data: { action: "role", role } };
+  }
+  if (locked !== undefined) {
+    if (typeof locked !== "boolean") return { ok: false, error: "`locked` phải là true hoặc false." };
+    return { ok: true, data: { action: "lock", locked } };
+  }
+  return { ok: false, error: "Thiếu `role` hoặc `locked`." };
+}

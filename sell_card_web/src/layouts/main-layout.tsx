@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Suspense, type ReactNode } from "react";
 
-import { AccountLink } from "@/components/layout/account-link";
+import { AccountLink, GuestAccountLink } from "@/components/layout/account-link";
 import { AdminLink } from "@/components/layout/admin-link";
 import { CartButton } from "@/components/layout/cart-button";
 import { HeaderSearch } from "@/components/layout/header-search";
@@ -121,11 +121,15 @@ export function MainLayout({ children }: { children: ReactNode }) {
           <div className="hidden flex-1 border-l border-rule md:block">
             <HeaderSearch />
           </div>
-          <div className="hidden border-l border-rule md:block">
+          {/* AdminLink và AccountLink đọc cookie phiên: nằm trong Suspense để các trang vẫn prerender được
+              (static shell có bản chưa đăng nhập, phiên thật stream vào sau). */}
+          <Suspense fallback={null}>
             <AdminLink />
-          </div>
+          </Suspense>
           <div className="ml-auto border-l border-rule md:ml-0">
-            <AccountLink />
+            <Suspense fallback={<GuestAccountLink />}>
+              <AccountLink />
+            </Suspense>
           </div>
           <div className="border-l border-rule">
             <CartButton />

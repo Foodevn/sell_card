@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useId, useState, useTransition, type FormEvent, type ReactNode } from "react";
 
 import { FormNotice } from "@/components/ui/form-notice";
@@ -86,6 +87,7 @@ function ConfirmWithReason({
 
 export function OrderActions({ order }: { order: OrderDetailDto }) {
   const actions = useAdminOrderActions();
+  const router = useRouter();
   const trackingId = useId();
   const [notice, setNotice] = useState<Notice>(null);
   const [pending, startTransition] = useTransition();
@@ -96,6 +98,8 @@ export function OrderActions({ order }: { order: OrderDetailDto }) {
     startTransition(async () => {
       const result = await action();
       setNotice(result.ok ? { message: success, tone: "success" } : { message: result.error, tone: "error" });
+      // API không tự làm mới trang đang mở: tải lại dữ liệu server (trạng thái, lịch sử, nút bước tiếp theo).
+      if (result.ok) router.refresh();
     });
   }
 

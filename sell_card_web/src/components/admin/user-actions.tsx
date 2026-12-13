@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useId, useState, useTransition, type FormEvent } from "react";
 
 import { FormNotice } from "@/components/ui/form-notice";
@@ -9,6 +10,7 @@ import type { UserDetailDto } from "@/models/dto/user.dto";
 
 // Thao tác trên một người dùng: đổi vai trò, khóa / mở khóa, gửi email đặt lại mật khẩu.
 // Khóa tài khoản cần bấm xác nhận lần hai để tránh bấm nhầm.
+// Đổi vai trò / khóa thành công thì router.refresh() để trang đọc lại dữ liệu mới từ server.
 
 const ROLE_HINTS: Record<UserRole, string> = {
   customer: "Mua hàng, xem đơn của mình.",
@@ -16,8 +18,13 @@ const ROLE_HINTS: Record<UserRole, string> = {
   admin: "Toàn quyền, gồm cả quản lý người dùng và phân quyền.",
 };
 
-export function UserActions({ user }: { user: UserDetailDto }) {
+/**
+ * canChangeRole: người đang xem là quản trị và không phải chính người này (server vẫn kiểm lại, đây chỉ để
+ * không hiện ô chọn mà bấm Lưu sẽ bị từ chối).
+ */
+export function UserActions({ user, canChangeRole }: { user: UserDetailDto; canChangeRole: boolean }) {
   const actions = useAdminUserActions();
+  const router = useRouter();
   const roleId = useId();
   const [role, setRole] = useState<UserRole>(user.role);
   const [confirmLock, setConfirmLock] = useState(false);
@@ -25,11 +32,15 @@ export function UserActions({ user }: { user: UserDetailDto }) {
   const [pending, startTransition] = useTransition();
   const locked = user.status === "locked";
 
-  function run(action: () => Promise<AdminActionResult>, success: string) {
+  function run(action: () => Promise<AdminActionResult>, success: string, refresh = true) {
     setNotice(null);
     startTransition(async () => {
       const result = await action();
-      setNotice(result.ok ? { message: success, tone: "success" } : { message: result.error, tone: "error" });
+      // Cập nhật sau await phải bọc lại trong startTransition để nút vẫn khóa tới khi trang làm mới xong.
+      startTransition(() => {
+        setNotice(result.ok ? { message: success, tone: "success" } : { message: result.error, tone: "error" });
+        if (result.ok && refresh) router.refresh();
+      });
     });
   }
 
@@ -44,32 +55,39 @@ export function UserActions({ user }: { user: UserDetailDto }) {
         Thao tác
       </h2>
 
-      <form onSubmit={onSaveRole} className="flex flex-col gap-2 border-b border-rule px-4 py-4 sm:px-6">
-        <label htmlFor={roleId} className="text-sm font-semibold">
-          Vai trò
-        </label>
-        <div className="flex gap-2">
-          <select
-            id={roleId}
-            value={role}
-            onChange={(event) => setRole(event.target.value as UserRole)}
-            aria-describedby={`${roleId}-hint`}
-            className="min-h-11 min-w-0 flex-1 border border-rule bg-cell px-3 text-base"
-          >
-            {USER_ROLES.map((option) => (
-              <option key={option} value={option}>
-                {USER_ROLE_LABELS[option]}
-              </option>
-            ))}
-          </select>
-          <button type="submit" disabled={pending || role === user.role} className="btn-secondary min-h-11 px-4 disabled:opacity-50">
-            Lưu
-          </button>
+      {!canChangeRole ? (
+        <div className="flex flex-col gap-1 border-b border-rule px-4 py-4 sm:px-6">
+          <p className="text-sm font-semibold">Vai trò: {USER_ROLE_LABELS[user.role]}</p>
+          <p className="text-xs text-mute">Chỉ quản trị đổi được vai trò, và không tự đổi vai trò của chính mình.</p>
         </div>
-        <p id={`${roleId}-hint`} className="text-xs text-mute">
-          {ROLE_HINTS[role]}
-        </p>
-      </form>
+      ) : (
+        <form onSubmit={onSaveRole} className="flex flex-col gap-2 border-b border-rule px-4 py-4 sm:px-6">
+          <label htmlFor={roleId} className="text-sm font-semibold">
+            Vai trò
+          </label>
+          <div className="flex gap-2">
+            <select
+              id={roleId}
+              value={role}
+              onChange={(event) => setRole(event.target.value as UserRole)}
+              aria-describedby={`${roleId}-hint`}
+              className="min-h-11 min-w-0 flex-1 border border-rule bg-cell px-3 text-base"
+            >
+              {USER_ROLES.map((option) => (
+                <option key={option} value={option}>
+                  {USER_ROLE_LABELS[option]}
+                </option>
+              ))}
+            </select>
+            <button type="submit" disabled={pending || role === user.role} className="btn-secondary min-h-11 px-4 disabled:opacity-50">
+              Lưu
+            </button>
+          </div>
+          <p id={`${roleId}-hint`} className="text-xs text-mute">
+            {ROLE_HINTS[role]}
+          </p>
+        </form>
+      )}
 
       <div className="flex flex-col gap-2 border-b border-rule px-4 py-4 sm:px-6">
         <p className="text-sm font-semibold">{locked ? "Tài khoản đang bị khóa" : "Khóa tài khoản"}</p>
@@ -124,7 +142,7 @@ export function UserActions({ user }: { user: UserDetailDto }) {
         <button
           type="button"
           disabled={pending || !user.email}
-          onClick={() => run(() => actions.sendPasswordReset(user.id), "Đã gửi email đặt lại mật khẩu.")}
+          onClick={() => run(() => actions.sendPasswordReset(user.id), "Đã gửi email đặt lại mật khẩu.", false)}
           className="btn-secondary mt-1 min-h-11 w-full disabled:opacity-50"
         >
           Gửi email đặt lại mật khẩu

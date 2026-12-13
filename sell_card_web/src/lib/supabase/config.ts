@@ -9,7 +9,7 @@ import type { CookieOptionsWithName } from "@supabase/ssr";
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const SUPABASE_PUBLISHABLE_KEY = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
 
-/** false khi máy chưa có .env.local: web vẫn chạy bằng dữ liệu mẫu, chỉ phần cần Supabase không dùng được. */
+/** false khi máy chưa có .env.local: phần cần Supabase báo "chưa cấu hình" thay vì lỗi khó hiểu. */
 export const isSupabaseConfigured = Boolean(SUPABASE_URL && SUPABASE_PUBLISHABLE_KEY);
 
 export function getSupabaseConfig(): { url: string; publishableKey: string } {

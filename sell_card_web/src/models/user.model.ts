@@ -1,7 +1,7 @@
 import type { SignUpMethod, UserRole, UserStatus } from "@/constants/users";
 
 // Model: người dùng như lưu trong database (docs/spec.md: bảng `profiles`, gắn với tài khoản Supabase Auth).
-// Số đơn và tổng chi sau này tính từ bảng `orders`; hiện là dữ liệu mẫu.
+// Số đơn và tổng chi do view `user_overview` tính từ bảng `orders` (tổng chi chỉ tính đơn đã giao).
 export interface User {
   id: string;
   fullName: string;

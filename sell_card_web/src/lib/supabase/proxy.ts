@@ -8,14 +8,10 @@ import { NextResponse, type NextRequest } from "next/server";
 import {
   getSupabaseConfig,
   getSupabaseServerUrl,
-  isSupabaseConfigured,
   SUPABASE_COOKIE_OPTIONS,
 } from "./config";
 
 export async function updateSession(request: NextRequest) {
-  // Máy chưa có .env.local: bỏ qua để web vẫn chạy bằng dữ liệu mẫu.
-  if (!isSupabaseConfigured) return NextResponse.next({ request });
-
   let response = NextResponse.next({ request });
 
   const supabase = createServerClient(getSupabaseServerUrl(), getSupabaseConfig().publishableKey, {

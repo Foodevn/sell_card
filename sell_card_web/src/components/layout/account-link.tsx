@@ -1,11 +1,17 @@
 import Link from "next/link";
 
+import { AccountMenu } from "@/components/auth/account-menu";
+import { getViewer } from "@/components/auth/viewer";
 import { UserIcon } from "@/components/ui/icons";
 import { ROUTES } from "@/constants/routes";
+import { isStaffRole } from "@/lib/auth/session";
 
-// Nút tài khoản trên header. Chưa có phiên đăng nhập nên luôn dẫn tới trang đăng nhập;
-// khi nối Supabase Auth thì đổi thành menu tài khoản (đơn hàng, địa chỉ, đăng xuất).
-export function AccountLink() {
+// Nút tài khoản trên header. Đã đăng nhập: menu tài khoản (Đơn của tôi, Đăng xuất); chưa: link tới trang đăng nhập.
+// Đọc cookie phiên nên là dữ liệu theo request: bọc trong <Suspense fallback={<GuestAccountLink />}>
+// (bản chưa đăng nhập nằm sẵn trong static shell, phiên thật stream vào sau).
+
+/** Chưa đăng nhập; cũng là fallback của Suspense. */
+export function GuestAccountLink() {
   return (
     <Link
       href={ROUTES.login}
@@ -17,4 +23,10 @@ export function AccountLink() {
       <span className="hidden sm:inline md:hidden xl:inline">Đăng nhập</span>
     </Link>
   );
+}
+
+export async function AccountLink() {
+  const viewer = await getViewer();
+  if (!viewer) return <GuestAccountLink />;
+  return <AccountMenu fullName={viewer.fullName} email={viewer.email} isStaff={isStaffRole(viewer.role)} />;
 }

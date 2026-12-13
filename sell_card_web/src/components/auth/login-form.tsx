@@ -8,7 +8,7 @@ import { PasswordInput } from "@/components/auth/password-input";
 import { FormField, inputClass } from "@/components/ui/form-field";
 import { FormNotice } from "@/components/ui/form-notice";
 import { ROUTES } from "@/constants/routes";
-import { useAuth } from "@/hooks/use-auth";
+import { toAuthNotice, useAuth, type AuthNotice } from "@/hooks/use-auth";
 import { useFormValidation, type FieldErrors } from "@/hooks/use-form-validation";
 import { cx } from "@/lib/format";
 import { EMAIL_ERROR, isValidEmail, isValidPhone, normalizePhone, OTP_LENGTH, PHONE_ERROR } from "@/lib/validation";
@@ -27,7 +27,7 @@ const text = (data: FormData, name: string) => String(data.get(name) ?? "").trim
 
 function EmailLogin() {
   const { signInWithPassword } = useAuth();
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<AuthNotice | null>(null);
   const [pending, startTransition] = useTransition();
   const { errors, check, recheck } = useFormValidation<"email" | "password">((data) => {
     const found: FieldErrors<"email" | "password"> = {};
@@ -46,7 +46,7 @@ function EmailLogin() {
     const data = new FormData(form);
     startTransition(async () => {
       const result = await signInWithPassword(text(data, "email"), String(data.get("password")));
-      setNotice(result.ok ? null : result.error);
+      setNotice(toAuthNotice(result));
     });
   }
 
@@ -82,14 +82,14 @@ function EmailLogin() {
       <button type="submit" disabled={pending} className="btn-primary mt-1 w-full">
         {pending ? "Đang đăng nhập…" : "Đăng nhập"}
       </button>
-      <FormNotice message={notice} />
+      <FormNotice message={notice?.message ?? null} tone={notice?.tone} />
     </form>
   );
 }
 
 function PhoneLogin() {
   const { sendPhoneOtp, verifyPhoneOtp } = useAuth();
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<AuthNotice | null>(null);
   const [pending, startTransition] = useTransition();
   const { errors, check, recheck } = useFormValidation<"phone" | "code">((data) => {
     const found: FieldErrors<"phone" | "code"> = {};
@@ -109,7 +109,9 @@ function PhoneLogin() {
     const phone = normalizePhone(text(new FormData(form), "phone"));
     startTransition(async () => {
       const result = await sendPhoneOtp(phone);
-      setNotice(result.ok ? null : result.error);
+      setNotice(toAuthNotice(result));
+      // Gửi được mã: chuyển con trỏ sang ô nhập mã.
+      if (result.ok) (form.elements.namedItem("code") as HTMLInputElement | null)?.focus();
     });
   }
 
@@ -121,7 +123,7 @@ function PhoneLogin() {
     const data = new FormData(form);
     startTransition(async () => {
       const result = await verifyPhoneOtp(normalizePhone(text(data, "phone")), text(data, "code"));
-      setNotice(result.ok ? null : result.error);
+      setNotice(toAuthNotice(result));
     });
   }
 
@@ -160,7 +162,7 @@ function PhoneLogin() {
       <button type="submit" disabled={pending} className="btn-primary mt-1 w-full">
         {pending ? "Đang đăng nhập…" : "Đăng nhập"}
       </button>
-      <FormNotice message={notice} />
+      <FormNotice message={notice?.message ?? null} tone={notice?.tone} />
     </form>
   );
 }
