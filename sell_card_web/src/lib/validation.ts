@@ -22,3 +22,9 @@ export function isValidPhone(value: string): boolean {
 export function isValidEmail(value: string): boolean {
   return EMAIL_PATTERN.test(value.trim());
 }
+
+/** "3.500.000", "3 500 000đ" -> 3500000. Rỗng hoặc không phải số nguyên thì null. */
+export function parseVndInput(value: string): number | null {
+  const digits = value.replace(/[.\s,đ]/gi, "");
+  return /^\d+$/.test(digits) ? Number(digits) : null;
+}

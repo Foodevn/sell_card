@@ -575,6 +575,29 @@ export type Database = {
         Args: { p_code: string; p_status: Database["public"]["Enums"]["payment_status"] };
         Returns: undefined;
       };
+      /** Chỉ service_role, các hàm dưới đây nằm trong sql/product_admin.sql. Trả về id sản phẩm. */
+      save_product: { Args: { p_product: Json }; Returns: string };
+      save_listing: {
+        Args: {
+          p_product_id: string;
+          p_condition: Database["public"]["Enums"]["card_condition"] | null;
+          p_price: number;
+          p_is_active: boolean;
+        };
+        Returns: undefined;
+      };
+      adjust_stock: {
+        Args: {
+          p_product_id: string;
+          p_listing_id: string;
+          p_type: string;
+          p_quantity: number;
+          p_unit_cost?: number | null;
+          p_note?: string | null;
+        };
+        Returns: undefined;
+      };
+      set_product_active: { Args: { p_product_id: string; p_is_active: boolean }; Returns: undefined };
     };
     Enums: {
       card_condition: "NM" | "LP" | "MP" | "HP" | "DMG";

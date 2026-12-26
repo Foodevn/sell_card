@@ -51,7 +51,7 @@ function AdminFrame({ staff, children }: { staff: SessionProfile | null; childre
           <Link
             href={ROUTES.adminOrders}
             aria-label={`Quản trị ${SITE.name}`}
-            className="flex items-center gap-2.5 border-r border-[#333] px-3 hover:bg-white/10 focus-visible:-outline-offset-2 sm:px-5"
+            className="flex flex-none items-center gap-2.5 border-r border-[#333] px-3 hover:bg-white/10 focus-visible:-outline-offset-2 sm:px-5"
           >
             <span aria-hidden="true" className="grid size-7 place-items-center border-[3px] border-accent font-pixel text-[10px] leading-none">
               CV
@@ -61,14 +61,14 @@ function AdminFrame({ staff, children }: { staff: SessionProfile | null; childre
             </span>
             <span className="bg-accent px-1.5 py-0.5 font-mono text-xs leading-tight font-semibold text-ink">ADMIN</span>
           </Link>
-          <nav aria-label="Quản trị" className="flex items-stretch">
+          <nav aria-label="Quản trị" className="flex min-w-0 items-stretch overflow-x-auto overflow-y-hidden">
             <Suspense fallback={<AdminNavFallback />}>
               <AdminNav />
             </Suspense>
           </nav>
           <Link
             href={ROUTES.home}
-            className="ml-auto flex items-center border-l border-[#333] px-3 font-mono text-sm whitespace-nowrap hover:bg-white/10 focus-visible:-outline-offset-2 sm:px-5"
+            className="ml-auto flex flex-none items-center border-l border-[#333] px-3 font-mono text-sm whitespace-nowrap hover:bg-white/10 focus-visible:-outline-offset-2 sm:px-5"
           >
             Về cửa hàng
           </Link>

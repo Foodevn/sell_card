@@ -26,6 +26,9 @@ export const ROUTES = {
   adminOrders: "/admin/orders",
   adminOrder: (code: string) => `/admin/orders/${encodeURIComponent(code)}`,
   adminPackingSlip: (code: string) => `/admin/orders/${encodeURIComponent(code)}/packing-slip`,
+  adminProducts: "/admin/products",
+  adminProductNew: "/admin/products/new",
+  adminProduct: (id: string) => `/admin/products/${encodeURIComponent(id)}`,
   adminUsers: "/admin/users",
   adminUser: (id: string) => `/admin/users/${encodeURIComponent(id)}`,
 } as const;
@@ -39,6 +42,16 @@ export const API_ROUTES = {
   adminOrder: (code: string) => `/api/admin/orders/${encodeURIComponent(code)}`,
   /** PATCH: đã nhận tiền / đã hoàn tiền (nhân viên). */
   adminOrderPayment: (code: string) => `/api/admin/orders/${encodeURIComponent(code)}/payment`,
+  /** POST: thêm sản phẩm (nhân viên). */
+  adminProducts: "/api/admin/products",
+  /** PUT: sửa thông tin. PATCH: ẩn / mở bán (nhân viên). */
+  adminProduct: (id: string) => `/api/admin/products/${encodeURIComponent(id)}`,
+  /** PUT: thêm tình trạng, đổi giá, ẩn / mở bán một tình trạng (nhân viên). */
+  adminProductListings: (id: string) => `/api/admin/products/${encodeURIComponent(id)}/listings`,
+  /** POST: nhập hàng, điều chỉnh kho (nhân viên). */
+  adminProductStock: (id: string) => `/api/admin/products/${encodeURIComponent(id)}/stock`,
+  /** POST: tải ảnh lên (multipart, trường "file"). DELETE: xóa ảnh (nhân viên). */
+  adminProductImage: (id: string) => `/api/admin/products/${encodeURIComponent(id)}/image`,
   /** PATCH: đổi vai trò (quản trị), khóa / mở khóa (nhân viên). */
   adminUser: (id: string) => `/api/admin/users/${encodeURIComponent(id)}`,
   /** POST: gửi email đặt lại mật khẩu cho người dùng (nhân viên). */

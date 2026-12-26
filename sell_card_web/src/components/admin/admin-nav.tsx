@@ -6,9 +6,10 @@ import { usePathname } from "next/navigation";
 import { ROUTES } from "@/constants/routes";
 import { cx } from "@/lib/format";
 
-// Menu quản trị. Thêm mục mới (Sản phẩm, Báo cáo theo docs/spec.md) vào ITEMS khi có trang.
+// Menu quản trị. Thêm mục mới (Báo cáo theo docs/spec.md) vào ITEMS khi có trang.
 const ITEMS = [
   { href: ROUTES.adminOrders, label: "Đơn hàng" },
+  { href: ROUTES.adminProducts, label: "Sản phẩm" },
   { href: ROUTES.adminUsers, label: "Người dùng" },
 ];
 

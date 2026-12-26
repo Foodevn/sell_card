@@ -45,6 +45,14 @@ export const HIGH_RARITIES = [
   "Super Rare",
 ] as const;
 
+export function isCardFinish(value: string): value is CardFinish {
+  return (CARD_FINISHES as readonly string[]).includes(value);
+}
+
+export function isGradingCompany(value: string): value is GradingCompany {
+  return (GRADING_COMPANIES as readonly string[]).includes(value);
+}
+
 export function isProductType(value: string): value is ProductType {
   return (PRODUCT_TYPES as readonly string[]).includes(value);
 }

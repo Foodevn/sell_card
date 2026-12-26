@@ -31,7 +31,8 @@ Mở Supabase Dashboard > SQL Editor, dán và chạy lần lượt từng file 
 | --- | --- | --- |
 | 1 | `sql/reset.sql` | Chỉ khi project đã chạy schema cũ. **Xoá sạch dữ liệu shop** (sản phẩm, đơn, profiles và vai trò admin), không xoá tài khoản trong Authentication |
 | 2 | `sql/tcg_shop_schema.sql` | Bảng, enum, RLS, trigger tạo profile, các hàm đặt đơn / đổi trạng thái đơn, view quản trị người dùng |
-| 3 | `sql/seed.sql` | Dữ liệu mẫu (game, set, sản phẩm, tồn kho, lịch sử giá, đơn mẫu). Chạy 1 lần, khi database còn trống |
+| 3 | `sql/product_admin.sql` | Hàm quản lý sản phẩm, tồn kho và bucket ảnh cho `/admin/products`. Không đụng tới dữ liệu có sẵn, chạy lại được: **database đang dùng chỉ cần chạy thêm file này** |
+| 4 | `sql/seed.sql` | Dữ liệu mẫu (game, set, sản phẩm, tồn kho, lịch sử giá, đơn mẫu). Chạy 1 lần, khi database còn trống |
 
 Sửa schema thì sửa `sql/tcg_shop_schema.sql` và `sell_card_web/src/lib/supabase/database.types.ts` cho khớp nhau (kiểu viết tay; có thể sinh lại bằng `npx supabase gen types typescript --project-id <project-ref>`).
 
@@ -53,6 +54,8 @@ Vai trò nằm ở `profiles.role` (`customer`, `staff`, `admin`). Người dùn
 
 - **RLS bật trên mọi bảng.** Khóa publishable (lộ ra trình duyệt được) chỉ đọc được hàng đang bán, profile và đơn của chính mình.
 - **Ghi đơn hàng chỉ qua hàm SQL** `place_order`, `change_order_status`, `set_payment_status`: chỉ khóa secret (server) gọi được. Hàm khoá dòng tồn kho, lấy giá từ database, kiểm tra bước chuyển trạng thái hợp lệ, cập nhật `stock` / `reserved` và ghi `inventory_transactions`, `order_events` trong cùng một transaction.
+- **Ghi sản phẩm và tồn kho qua hàm SQL** `save_product`, `save_listing`, `adjust_stock`, `set_product_active` (`sql/product_admin.sql`), cũng chỉ server gọi được. Tồn kho chỉ cộng / trừ kèm một dòng `inventory_transactions`, không ghi đè. Sản phẩm không xóa được, chỉ ẩn.
+- Ảnh sản phẩm nằm trong bucket công khai `product-images`; chỉ server tải lên được, sau khi kiểm tra là nhân viên.
 - Tồn kho: đơn chờ xác nhận chỉ **giữ hàng** (`reserved`); xác nhận (đóng gói) mới **trừ kho** (`stock`); hủy / hoàn thì trả lại. Số còn bán = `stock - reserved`.
 - View `user_overview` (profile + email, trạng thái, số đơn, tổng chi) chỉ khóa secret đọc được.
 
@@ -80,7 +83,7 @@ Vai trò nằm ở `profiles.role` (`customer`, `staff`, `admin`). Người dùn
 | `lib/supabase/config.ts` | Đọc biến môi trường, tên cookie phiên cố định `sb-sell-card-auth-token` cho cả client và server |
 | `lib/auth/session.ts` | Người đang đăng nhập + vai trò; `requireStaff()` chặn trang quản trị, `assertStaff()` / `assertAdmin()` chặn API quản trị |
 
-- Danh mục được cache theo tag `catalog` (`constants/cache.ts`). Thao tác làm đổi giá / tồn kho qua web (đặt đơn, đổi trạng thái đơn) tự làm mới cache. **Sửa dữ liệu trực tiếp trong Dashboard thì web thấy sau tối đa khoảng 1 giờ** (`cacheLife("hours")`) hoặc khi khởi động lại dev server. Hàng pre-order chuyển sang đã phát hành trong vòng khoảng 1 giờ sau 0h giờ Việt Nam.
+- Danh mục được cache theo tag `catalog` (`constants/cache.ts`). Thao tác làm đổi giá / tồn kho qua web (đặt đơn, đổi trạng thái đơn, sửa sản phẩm) tự làm mới cache. **Sửa dữ liệu trực tiếp trong Dashboard thì web thấy sau tối đa khoảng 1 giờ** (`cacheLife("hours")`) hoặc khi khởi động lại dev server. Hàng pre-order chuyển sang đã phát hành trong vòng khoảng 1 giờ sau 0h giờ Việt Nam.
 - `npm run build` cần `.env.local` và kết nối được Supabase, vì trang chủ / danh mục được prerender từ database.
 - `compose.yaml` để trống `SUPABASE_INTERNAL_URL`, nên server trong container gọi thẳng URL cloud. Muốn dùng Supabase local (Supabase CLI) thì đặt `SUPABASE_INTERNAL_URL=http://host.docker.internal:54321` trong file `.env` ở thư mục gốc repo rồi `docker compose up -d`.
 - Sửa `compose.yaml` xong phải chạy `docker compose up -d` để tạo lại container (dev server đang chạy sẽ dừng, chạy lại `docker compose exec web npm run dev`).
@@ -96,7 +99,7 @@ src/
 │   │   └── page.tsx        #     trang chủ "/"
 │   ├── (admin)/            #   route group trang quản trị (layout chặn người không phải nhân viên)
 │   ├── auth/               #   callback, confirm, signout của Supabase Auth
-│   └── api/                #   cards, orders (đặt đơn, tra cứu), admin/orders, admin/users → gọi controller
+│   └── api/                #   cards, orders (đặt đơn, tra cứu), admin/orders, admin/products, admin/users → gọi controller
 ├── controllers/            # Nhận request HTTP, kiểm tra input (DTO), gọi service, trả response
 ├── services/               # Nghiệp vụ của shop; lấy dữ liệu qua repository, trả về DTO; kiểm quyền đọc dữ liệu quản trị
 ├── repositories/           # Tầng DUY NHẤT truy cập database (Supabase)

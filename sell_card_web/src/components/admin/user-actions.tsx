@@ -14,7 +14,7 @@ import type { UserDetailDto } from "@/models/dto/user.dto";
 
 const ROLE_HINTS: Record<UserRole, string> = {
   customer: "Mua hàng, xem đơn của mình.",
-  staff: "Thêm quyền xử lý đơn, khóa / mở khóa tài khoản và gửi email đặt lại mật khẩu.",
+  staff: "Thêm quyền xử lý đơn, quản lý sản phẩm và tồn kho, khóa / mở khóa tài khoản và gửi email đặt lại mật khẩu.",
   admin: "Mọi quyền của nhân viên, thêm quyền đổi vai trò người dùng.",
 };
 

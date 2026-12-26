@@ -7,6 +7,7 @@
 import "server-only";
 
 import { createServerClient } from "@supabase/ssr";
+import { io } from "next/cache";
 import { cookies } from "next/headers";
 
 import { getSupabaseConfig, getSupabaseServerUrl, SUPABASE_COOKIE_OPTIONS } from "./config";
@@ -15,6 +16,9 @@ import type { Database } from "./database.types";
 export async function createClient() {
   const { publishableKey } = getSupabaseConfig();
   const cookieStore = await cookies();
+  // supabase-js đọc Date.now() (kiểm tra token hết hạn) ngay khi tạo client. Với partialPrefetching, cookies() có thể
+  // trả về trong lúc prerender, nên phải chờ request thật; thiếu dòng này thì mọi trang cần đăng nhập lỗi trên production.
+  await io();
 
   return createServerClient<Database>(getSupabaseServerUrl(), publishableKey, {
     cookieOptions: SUPABASE_COOKIE_OPTIONS,

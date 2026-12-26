@@ -5,7 +5,8 @@
 --  Thứ tự chạy trong Supabase Dashboard > SQL Editor:
 --    1. sql/reset.sql            (chỉ khi project đã chạy bản schema cũ)
 --    2. sql/tcg_shop_schema.sql  (file này)
---    3. sql/seed.sql             (dữ liệu mẫu)
+--    3. sql/product_admin.sql    (hàm quản lý sản phẩm, bucket ảnh)
+--    4. sql/seed.sql             (dữ liệu mẫu)
 --
 --  Mô hình khớp app (sell_card_web/src/models):
 --    games -> card_sets -> cards        : thông tin chung của lá bài
