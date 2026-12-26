@@ -111,7 +111,7 @@ export function CartView() {
                     Xoá
                   </button>
                   {line.quantity >= MAX_QUANTITY_PER_LINE && (
-                    <span className="text-xs text-mute">Tối đa {MAX_QUANTITY_PER_LINE} mỗi khách</span>
+                    <span className="text-xs text-mute">Tối đa {MAX_QUANTITY_PER_LINE} mỗi đơn</span>
                   )}
                 </div>
               </div>

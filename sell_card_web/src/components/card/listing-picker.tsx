@@ -142,7 +142,7 @@ export function ListingPicker({ card }: { card: CardDetailDto }) {
           {soldOut
             ? "Hết hàng ở tình trạng này"
             : atLimit
-              ? `Tối đa ${MAX_QUANTITY_PER_LINE} mỗi khách`
+              ? `Tối đa ${MAX_QUANTITY_PER_LINE} mỗi đơn`
               : isPreorder
                 ? "Đặt trước"
                 : "Thêm vào giỏ"}

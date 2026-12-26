@@ -15,7 +15,7 @@ export default function SignupPage({ searchParams }: PageProps<"/signup">) {
     <AuthShell
       word="JOIN"
       title="Tạo tài khoản"
-      description="Lưu địa chỉ, theo dõi đơn và nhận tin mở bán set mới."
+      description="Xem lại đơn đã đặt và theo dõi vận đơn ở một nơi."
       footer={
         <>
           Đã có tài khoản?{" "}

@@ -9,6 +9,7 @@ export const SHIPPING_METHODS = [
 
 export type ShippingMethodId = (typeof SHIPPING_METHODS)[number]["id"];
 
+/** Mọi cách thanh toán database chấp nhận: dùng để hiện và lọc đơn (kể cả đơn cũ). */
 export const PAYMENT_METHODS = [
   { id: "cod", label: "Thanh toán khi nhận hàng (COD)" },
   { id: "vietqr", label: "Chuyển khoản VietQR" },
@@ -19,6 +20,14 @@ export const PAYMENT_METHODS = [
 
 export type PaymentMethodId = (typeof PAYMENT_METHODS)[number]["id"];
 
+/**
+ * Các cách khách chọn được khi đặt hàng. Chỉ thêm vào đây khi khách trả tiền được thật
+ * (VietQR: có mã QR / số tài khoản; ví và VNPay: đã nối cổng thanh toán).
+ */
+const CHECKOUT_PAYMENT_METHOD_IDS: readonly PaymentMethodId[] = ["cod"];
+
+export const CHECKOUT_PAYMENT_METHODS = PAYMENT_METHODS.filter((method) => CHECKOUT_PAYMENT_METHOD_IDS.includes(method.id));
+
 /** Phí bảo hiểm vận chuyển: % giá trị hàng. */
 export const SHIPPING_INSURANCE_RATE = 0.005;
 
@@ -28,6 +37,11 @@ export function isShippingMethodId(value: string): value is ShippingMethodId {
 
 export function isPaymentMethodId(value: string): value is PaymentMethodId {
   return PAYMENT_METHODS.some((method) => method.id === value);
+}
+
+/** Cách thanh toán đang nhận cho đơn mới. */
+export function isCheckoutPaymentMethodId(value: string): value is PaymentMethodId {
+  return CHECKOUT_PAYMENT_METHODS.some((method) => method.id === value);
 }
 
 /** Tên ngắn của cách thanh toán (bảng quản trị, phiếu đóng gói). */

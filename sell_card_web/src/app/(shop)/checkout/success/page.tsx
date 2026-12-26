@@ -34,7 +34,7 @@ async function Confirmation({ searchParams }: { searchParams: PageProps<"/checko
     return (
       <div className="flex flex-1 flex-col items-center justify-center gap-3 px-4 py-24 text-center">
         <h1 className="text-xl font-bold">Không tìm thấy đơn hàng này.</h1>
-        <p className="max-w-md text-mute">Kiểm tra lại mã đơn trong email xác nhận, hoặc tra cứu bằng mã đơn và số điện thoại.</p>
+        <p className="max-w-md text-mute">Kiểm tra lại mã đơn, hoặc tra cứu bằng mã đơn và số điện thoại.</p>
         <Link href={ROUTES.orderLookup} className="btn-primary mt-2">
           Tra cứu đơn hàng
         </Link>
@@ -46,7 +46,7 @@ async function Confirmation({ searchParams }: { searchParams: PageProps<"/checko
   const shipping = SHIPPING_METHODS.find((method) => method.id === order.shippingMethod);
   const hint = paymentHint(order);
   const steps = [
-    "Shop xác nhận đơn trong giờ làm việc (9:00–21:00) và gửi email / tin nhắn cho bạn.",
+    "Shop xác nhận đơn trong giờ làm việc (9:00–21:00). Trạng thái mới hiện ở trang tra cứu.",
     "Thẻ được kiểm tra lại tình trạng, bọc sleeve, toploader và đóng hộp chống cong.",
     `Giao qua ${shipping?.label ?? "đơn vị vận chuyển"}${shipping ? `, thường ${shipping.eta}` : ""}. Mã vận đơn hiện ở trang tra cứu.`,
   ];

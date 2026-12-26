@@ -8,7 +8,7 @@ import { browser } from "react-dom";
 import { lineMeta } from "@/components/cart/cart-view";
 import { FormField, inputClass } from "@/components/ui/form-field";
 import {
-  PAYMENT_METHODS,
+  CHECKOUT_PAYMENT_METHODS,
   SHIPPING_INSURANCE_RATE,
   SHIPPING_METHODS,
   isPaymentMethodId,
@@ -101,7 +101,7 @@ export function CheckoutForm() {
     const payment = text("payment");
     setNotice(null);
     startPlacing(async () => {
-      // Chưa có API đặt hàng: placeOrder trả lỗi, không giả vờ đã đặt thành công (xem hooks/use-orders.ts).
+      // Server tính lại giá và giữ hàng; lỗi (hết hàng, giá đã đổi...) hiện dưới nút đặt hàng (xem hooks/use-orders.ts).
       const result = await placeOrder({
         recipient: {
           fullName: text("fullName"),
@@ -233,7 +233,7 @@ export function CheckoutForm() {
         <fieldset>
           <legend className="mb-3 text-lg font-bold">Thanh toán</legend>
           <div className="grid gap-2 sm:grid-cols-2">
-            {PAYMENT_METHODS.map((method, index) => (
+            {CHECKOUT_PAYMENT_METHODS.map((method, index) => (
               <label
                 key={method.id}
                 className="flex min-h-12 cursor-pointer items-center gap-3 border border-rule px-4 text-sm hover:bg-cell has-checked:border-ink has-checked:bg-cell"

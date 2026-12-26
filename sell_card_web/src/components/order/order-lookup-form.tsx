@@ -21,7 +21,7 @@ function validate(data: FormData): FieldErrors<Field> {
   const found: FieldErrors<Field> = {};
   const code = normalizeOrderCode(String(data.get("code") ?? ""));
   if (!code) found.code = "Nhập mã đơn.";
-  else if (!ORDER_CODE_PATTERN.test(code)) found.code = "Mã đơn có dạng CV261209-042 (có trong email hoặc tin nhắn xác nhận).";
+  else if (!ORDER_CODE_PATTERN.test(code)) found.code = "Mã đơn có dạng CV261209-042 (hiện sau khi đặt hàng).";
   const phone = String(data.get("phone") ?? "").trim();
   if (!phone) found.phone = "Nhập số điện thoại người nhận.";
   else if (!isValidPhone(phone)) found.phone = PHONE_ERROR;

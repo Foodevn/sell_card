@@ -5,12 +5,10 @@ import { SITE } from "@/constants/site";
 // Khung trang tài khoản (đăng nhập, đăng ký, quên mật khẩu). Trang khách cần làm nhanh nên trang trí ít:
 // form một cột bên trái; trên máy tính có thêm ô tối bên phải với chữ pixel lớn và lợi ích của tài khoản.
 
-/** Tính năng tài khoản theo docs/spec.md ("Tài khoản người dùng", "Mua hàng"). */
+/** Chỉ ghi những gì tài khoản làm được thật; thêm tính năng mới thì thêm dòng ở đây. */
 const BENEFITS = [
-  "Theo dõi đơn hàng và vận đơn GHN, GHTK, Viettel Post",
-  "Lưu sổ địa chỉ để thanh toán nhanh hơn",
-  "Wishlist, báo khi thẻ có hàng lại",
-  "Bộ sưu tập: ghi lại thẻ đang có và tổng giá trị",
+  "Xem lại mọi đơn đã đặt ở một nơi",
+  "Theo dõi trạng thái và mã vận đơn GHN, GHTK, Viettel Post",
 ];
 
 export function AuthShell({

@@ -1,4 +1,5 @@
 import {
+  isCheckoutPaymentMethodId,
   isPaymentMethodId,
   isShippingMethodId,
   type PaymentMethodId,
@@ -297,7 +298,9 @@ export function parsePlaceOrder(input: unknown): ParseResult<PlaceOrderDto> {
   if (!isShippingMethodId(shippingMethod)) return { ok: false, error: "Chọn cách giao hàng." };
 
   const paymentMethod = String(body.paymentMethod ?? "");
-  if (!isPaymentMethodId(paymentMethod)) return { ok: false, error: "Chọn cách thanh toán." };
+  if (!isCheckoutPaymentMethodId(paymentMethod)) {
+    return { ok: false, error: "Shop chưa nhận cách thanh toán này. Tải lại trang rồi chọn cách khác." };
+  }
 
   return {
     ok: true,

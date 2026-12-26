@@ -7,6 +7,7 @@ import { CartButton } from "@/components/layout/cart-button";
 import { HeaderSearch } from "@/components/layout/header-search";
 import { MainNav, MainNavFallback } from "@/components/layout/main-nav";
 import { CATALOG_PARAMS } from "@/constants/catalog";
+import { CHECKOUT_PAYMENT_METHODS, PAYMENT_METHOD_SHORT_LABELS } from "@/constants/checkout";
 import { GAME_CODES, GAME_LABELS } from "@/constants/games";
 import { PRODUCT_TYPE_LABELS, PRODUCT_TYPES } from "@/constants/products";
 import { ROUTES } from "@/constants/routes";
@@ -56,14 +57,14 @@ function Footer() {
         <Link key="lookup" href={ROUTES.orderLookup} className="font-medium text-ink underline underline-offset-2">
           Tra cứu đơn hàng
         </Link>,
-        "Thanh toán: COD, VietQR, VNPay, MoMo, ZaloPay",
+        `Thanh toán: ${CHECKOUT_PAYMENT_METHODS.map((method) => PAYMENT_METHOD_SHORT_LABELS[method.id]).join(", ")}`,
         "Giao hàng: GHN, GHTK, Viettel Post",
         "Đóng gói chống cong, có bảo hiểm cho đơn giá trị cao",
       ],
     },
     {
       title: "Liên hệ",
-      items: [`Hotline ${SITE.hotline}`, "Chat qua Zalo hoặc Messenger", "Hỗ trợ 9:00–21:00 mỗi ngày"],
+      items: [`Hotline ${SITE.hotline}`, "Hỗ trợ 9:00–21:00 mỗi ngày"],
     },
   ];
 
