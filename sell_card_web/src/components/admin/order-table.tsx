@@ -3,7 +3,7 @@ import Link from "next/link";
 import { OrderStatusBadge, PaymentStatusBadge } from "@/components/order/order-badges";
 import { PAYMENT_METHOD_SHORT_LABELS, SHIPPING_METHOD_LABELS } from "@/constants/checkout";
 import { ROUTES } from "@/constants/routes";
-import { formatDateTime, formatPhone, formatVnd } from "@/lib/format";
+import { formatDate, formatDateTime, formatPhone, formatVnd } from "@/lib/format";
 import type { OrderSummaryDto } from "@/models/dto/order.dto";
 
 // Bảng đơn hàng (trang đơn hàng và trang chi tiết người dùng). Điện thoại cuộn ngang trong khung.
@@ -69,6 +69,9 @@ export function OrderTable({ orders, showCustomer = true }: { orders: OrderSumma
                   {order.firstItemName}
                 </span>
                 <span className="block font-mono text-xs text-mute">{order.itemCount} sản phẩm</span>
+                {order.preorderReleaseDate && (
+                  <span className="mt-1 block font-mono text-xs font-semibold">Đặt trước · {formatDate(order.preorderReleaseDate)}</span>
+                )}
               </td>
               <td className={`${td} tabular text-right font-mono font-semibold whitespace-nowrap`}>{formatVnd(order.totalVnd)}</td>
               <td className={td}>

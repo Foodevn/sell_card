@@ -6,6 +6,7 @@ import { use, useEffect, useId, useRef, useState, useTransition, type ComponentP
 import { browser } from "react-dom";
 
 import { lineMeta } from "@/components/cart/cart-view";
+import { PreorderNote } from "@/components/order/preorder-note";
 import { FormField, inputClass } from "@/components/ui/form-field";
 import {
   CHECKOUT_PAYMENT_METHODS,
@@ -18,7 +19,7 @@ import { ROUTES } from "@/constants/routes";
 import { SITE } from "@/constants/site";
 import { useCart } from "@/hooks/use-cart";
 import { useOrders } from "@/hooks/use-orders";
-import { cx, formatVnd } from "@/lib/format";
+import { cx, formatDate, formatVnd } from "@/lib/format";
 import { isValidPhone, normalizePhone, PHONE_ERROR } from "@/lib/validation";
 
 // Thanh toán: bỏ gần hết trang trí. Kiểm tra khi bấm "Đặt hàng": lỗi hiện ngay dưới ô,
@@ -86,6 +87,7 @@ export function CheckoutForm() {
   const shipping = SHIPPING_METHODS.find((method) => method.id === shippingId) ?? SHIPPING_METHODS[0];
   const insuranceVnd = insured ? Math.round((subtotalVnd * SHIPPING_INSURANCE_RATE) / 1000) * 1000 : 0;
   const totalVnd = subtotalVnd + shipping.feeVnd + insuranceVnd;
+  const releaseDate = lines.map((line) => line.preorderReleaseDate ?? "").sort().at(-1) || null;
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -266,6 +268,12 @@ export function CheckoutForm() {
             </li>
           ))}
         </ul>
+        {releaseDate && (
+          <PreorderNote>
+            Đơn có hàng đặt trước nên cả đơn giao từ {formatDate(releaseDate)}. Muốn nhận hàng có sẵn trước thì đặt thành hai
+            đơn.
+          </PreorderNote>
+        )}
         <dl className="flex flex-col gap-2 border-t border-rule pt-3 text-sm">
           <div className="flex justify-between">
             <dt>Tạm tính</dt>

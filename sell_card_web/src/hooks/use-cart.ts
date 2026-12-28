@@ -85,9 +85,16 @@ export function useCart() {
     );
   }, []);
 
-  /** Cập nhật giá theo server (đặt hàng bị từ chối vì giá đã đổi). Dòng không có trong `prices` giữ nguyên. */
-  const updatePrices = useCallback((prices: Record<string, number>) => {
-    write(read().map((item) => (item.listingId in prices ? { ...item, priceVnd: prices[item.listingId] } : item)));
+  /**
+   * Cập nhật giá theo server (giỏ đã cũ, hoặc đặt hàng bị từ chối vì giá đã đổi). Dòng không có trong `prices` giữ nguyên.
+   * Trả về giá cũ của những dòng vừa đổi giá, theo listingId.
+   */
+  const updatePrices = useCallback((prices: Record<string, number>): Record<string, number> => {
+    const changed = read().filter((item) => item.listingId in prices && prices[item.listingId] !== item.priceVnd);
+    if (changed.length > 0) {
+      write(read().map((item) => (item.listingId in prices ? { ...item, priceVnd: prices[item.listingId] } : item)));
+    }
+    return Object.fromEntries(changed.map((item) => [item.listingId, item.priceVnd]));
   }, []);
 
   const setQuantity = useCallback((listingId: string, quantity: number) => {

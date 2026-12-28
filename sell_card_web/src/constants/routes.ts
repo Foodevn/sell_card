@@ -38,6 +38,8 @@ export const API_ROUTES = {
   /** POST: đặt đơn (khách vãng lai hoặc đã đăng nhập). */
   orders: "/api/orders",
   orderLookup: "/api/orders/lookup",
+  /** POST: giá và tình trạng hiện tại của các món trong giỏ. */
+  cartCheck: "/api/cart/check",
   /** PATCH: đổi trạng thái đơn (nhân viên). */
   adminOrder: (code: string) => `/api/admin/orders/${encodeURIComponent(code)}`,
   /** PATCH: đã nhận tiền / đã hoàn tiền (nhân viên). */
@@ -52,6 +54,8 @@ export const API_ROUTES = {
   adminProductStock: (id: string) => `/api/admin/products/${encodeURIComponent(id)}/stock`,
   /** POST: tải ảnh lên (multipart, trường "file"). DELETE: xóa ảnh (nhân viên). */
   adminProductImage: (id: string) => `/api/admin/products/${encodeURIComponent(id)}/image`,
+  /** PATCH: tên và ngày phát hành của set (nhân viên). */
+  adminSet: (id: number) => `/api/admin/sets/${id}`,
   /** PATCH: đổi vai trò (quản trị), khóa / mở khóa (nhân viên). */
   adminUser: (id: string) => `/api/admin/users/${encodeURIComponent(id)}`,
   /** POST: gửi email đặt lại mật khẩu cho người dùng (nhân viên). */

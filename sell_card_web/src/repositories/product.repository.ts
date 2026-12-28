@@ -6,7 +6,7 @@ import { CARD_CONDITIONS } from "@/constants/card-conditions";
 import { isGameCode } from "@/constants/games";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getSupabaseConfig } from "@/lib/supabase/config";
-import type { CreateProductDto, ProductInfoDto, SaveListingDto, StockChangeDto } from "@/models/dto/product.dto";
+import type { CreateProductDto, ProductInfoDto, SaveListingDto, StockChangeDto, UpdateSetDto } from "@/models/dto/product.dto";
 import type { AdminProduct, CardSetOption, InventoryChange, ProductTypeOption } from "@/models/product.model";
 
 // Repository sản phẩm cho trang quản trị: đọc cả hàng đang ẩn và số tồn thật bằng khóa secret (bỏ qua RLS),
@@ -86,6 +86,7 @@ const PRODUCT_WRITE_ERROR_CODES = [
   "INVALID_QUANTITY",
   "LISTING_NOT_FOUND",
   "STOCK_TOO_LOW",
+  "SLAB_SINGLE",
   "FUNCTIONS_MISSING",
 ] as const;
 export type ProductWriteErrorCode = (typeof PRODUCT_WRITE_ERROR_CODES)[number];
@@ -195,6 +196,17 @@ export const productRepository = {
     return data.flatMap(({ games, release_date, ...set }) =>
       isGameCode(games.slug) ? [{ ...set, game: games.slug, releaseDate: release_date }] : [],
     );
+  },
+
+  /** false nếu không có set này. */
+  async updateSet(id: number, { name, releaseDate }: UpdateSetDto): Promise<boolean> {
+    const { data, error } = await createAdminClient()
+      .from("card_sets")
+      .update({ name, release_date: releaseDate })
+      .eq("id", id)
+      .select("id");
+    if (error) throw new Error(`Lưu set thất bại: ${error.message}`, { cause: error });
+    return data.length > 0;
   },
 
   /** Trả về id sản phẩm mới. Lỗi nghiệp vụ của mọi hàm ghi: ProductWriteError. */

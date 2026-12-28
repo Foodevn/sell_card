@@ -14,14 +14,15 @@ export const ORDER_SELECT = `
   shipping_method, tracking_number,
   subtotal, shipping_fee, insurance_fee, total,
   payment_method, payment_status, created_at,
-  order_items ( id, listing_id, product_id, product_name, spec, condition, grade_label, unit_price, quantity ),
+  order_items ( id, listing_id, product_id, product_name, spec, condition, grade_label, unit_price, quantity,
+    products ( card_sets ( release_date ) ) ),
   order_events ( id, status, note, created_at )
 `;
 
 type OrderItemRow = Pick<
   TableRow<"order_items">,
   "id" | "listing_id" | "product_id" | "product_name" | "spec" | "condition" | "grade_label" | "unit_price" | "quantity"
->;
+> & { products: { card_sets: Pick<TableRow<"card_sets">, "release_date"> | null } | null };
 
 type OrderEventRow = Pick<TableRow<"order_events">, "id" | "status" | "note" | "created_at">;
 
@@ -60,6 +61,7 @@ function toOrderItem(row: OrderItemRow): OrderItem {
     gradeLabel: row.grade_label,
     priceVnd: Number(row.unit_price),
     quantity: row.quantity,
+    releaseDate: row.products?.card_sets?.release_date ?? null,
   };
 }
 

@@ -13,6 +13,7 @@ import {
   parseProductInfo,
   parseSaveListing,
   parseStockChange,
+  parseUpdateSet,
 } from "@/models/dto/product.dto";
 import { productService, type ProductActionResult } from "@/services/product.service";
 
@@ -40,7 +41,9 @@ async function handleWrite<Input, Output>(
     const result = await action(input.data);
     if (!result.ok) return NextResponse.json({ error: result.error }, { status: FAILURE_STATUS[result.reason] });
 
-    revalidateTag(CACHE_TAGS.catalog, "max");
+    // expire 0: người xem kế tiếp phải thấy ngay giá mới / hàng vừa ẩn. Đơn hàng dùng "max" (order.controller.ts):
+    // đổi tồn kho liên tục, cho xem bản cũ một lượt để trang luôn nhanh, và lúc đặt server vẫn kiểm tra lại.
+    revalidateTag(CACHE_TAGS.catalog, { expire: 0 });
     return NextResponse.json({ data: result.data }, { status: successStatus });
   } catch (error) {
     console.error(`[products] ${what}:`, error);
@@ -70,6 +73,9 @@ export const productController = {
 
   updateInfo: (request: NextRequest, id: string) =>
     handleWrite("sửa sản phẩm", jsonBody(request, parseProductInfo), (info) => productService.updateInfo(id, info)),
+
+  updateSet: (request: NextRequest, id: string) =>
+    handleWrite("sửa set", jsonBody(request, parseUpdateSet), (set) => productService.updateSet(Number(id) || 0, set)),
 
   setActive: (request: NextRequest, id: string) =>
     handleWrite("ẩn / mở bán", jsonBody(request, parseProductActive), ({ isActive }) => productService.setActive(id, isActive)),

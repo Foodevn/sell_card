@@ -32,11 +32,22 @@ function toListings(rows: ListingRow[]): Listing[] {
     }));
 }
 
-/** month trong DB là ngày 1 của tháng (YYYY-MM-01) -> "YYYY-MM", tăng dần. */
-function toPriceHistory(rows: PriceHistoryRow[]): PricePoint[] {
-  return [...rows]
-    .sort((a, b) => a.month.localeCompare(b.month))
-    .map((row) => ({ month: row.month.slice(0, 7), priceVnd: row.price }));
+const HISTORY_MONTHS = 6;
+
+/**
+ * Giá 6 tháng gần nhất (tính cả tháng này), tăng dần. Database chỉ có dòng ở tháng có lưu giá, tháng không đổi giá
+ * thì lấy giá của lần lưu gần nhất trước đó; tháng trước lần lưu đầu tiên thì bỏ qua.
+ */
+function toPriceHistory(rows: PriceHistoryRow[], today: string): PricePoint[] {
+  const sorted = [...rows].sort((a, b) => a.month.localeCompare(b.month));
+  const [year, month] = today.split("-").map(Number);
+  return Array.from({ length: HISTORY_MONTHS }, (_, index) =>
+    new Date(Date.UTC(year, month - HISTORY_MONTHS + index, 1)).toISOString().slice(0, 10),
+  ).flatMap((start) => {
+    // month trong DB là ngày 1 của tháng (YYYY-MM-01).
+    const known = sorted.findLast((row) => row.month <= start);
+    return known ? [{ month: start.slice(0, 7), priceVnd: known.price }] : [];
+  });
 }
 
 /** Thẻ lẻ / slab: độ hiếm của lá; hàng seal: tên loại hộp (Booster Box, ETB...); phụ kiện: "Phụ kiện". */
@@ -88,7 +99,7 @@ export function toCard(row: CatalogProductRow, today: string): Card | null {
       ? { company: row.grading_company, score: row.grade_score ?? "", certNumber: row.cert_number ?? "" }
       : null,
     preorderReleaseDate: releaseDate !== null && releaseDate > today ? releaseDate : null,
-    priceHistory: toPriceHistory(row.price_history),
+    priceHistory: toPriceHistory(row.price_history, today),
     listings: toListings(row.listings),
     createdAt: new Date(row.created_at),
   };

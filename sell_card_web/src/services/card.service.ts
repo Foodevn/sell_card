@@ -12,6 +12,7 @@ import {
 } from "@/constants/products";
 import type { Card } from "@/models/card.model";
 import {
+  setKeyOf,
   toCardDetailDto,
   toCardSummaryDto,
   type CardDetailDto,
@@ -136,7 +137,7 @@ export const cardService = {
   async listSameSet(card: CardSummaryDto, limit: number): Promise<CardSummaryDto[]> {
     if (card.productType === "accessory") return [];
     const source = await cardRepository.findById(card.id);
-    const cards = await cardRepository.findMany({ sets: [card.setCode], types: ["single", "graded"] });
+    const cards = await cardRepository.findMany({ sets: [setKeyOf(card)], types: ["single", "graded"] });
     return cards
       .filter((item) => item.id !== card.id && item.printGroup !== source?.printGroup)
       .map((item) => toCardSummaryDto(item))
@@ -181,7 +182,7 @@ export const cardService = {
 
     // Set chỉ tính theo thẻ có số thứ tự (không tính hàng seal, phụ kiện); xếp theo thứ tự game.
     const sets = [
-      ...new Map(cards.filter((c) => c.number && c.game).map((c) => [c.setCode, { name: c.setName, game: c.game! }])),
+      ...new Map(cards.filter((c) => c.number && c.game).map((c) => [setKeyOf(c), { code: c.setCode, name: c.setName, game: c.game! }])),
     ].sort(([, a], [, b]) => GAME_CODES.indexOf(a.game) - GAME_CODES.indexOf(b.game));
     const rarities = [
       ...new Set(cards.filter((c) => c.productType !== "accessory").map((c) => c.rarity)),
@@ -192,12 +193,15 @@ export const cardService = {
       games: countBy(cards, GAME_CODES, (c) => c.game, (v) => GAME_LABELS[v]),
       sets: countBy(
         cards,
-        sets.map(([code]) => code),
-        (c) => c.setCode,
-        (code) => `${code} · ${sets.find(([setCode]) => setCode === code)?.[1].name ?? ""}`,
+        sets.map(([key]) => key),
+        setKeyOf,
+        (key) => {
+          const set = sets.find(([item]) => item === key)?.[1];
+          return set ? `${set.code} · ${set.name}` : key;
+        },
       ).map((option) => ({
         ...option,
-        game: sets.find(([code]) => code === option.value)?.[1].game ?? null,
+        game: sets.find(([key]) => key === option.value)?.[1].game ?? null,
       })),
       conditions: countBy(
         cards,

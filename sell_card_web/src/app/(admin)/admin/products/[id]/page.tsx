@@ -4,6 +4,7 @@ import { Suspense } from "react";
 
 import { ListingEditor } from "@/components/admin/listing-editor";
 import { ProductForm } from "@/components/admin/product-form";
+import { SetEditor } from "@/components/admin/set-editor";
 import { ProductSide } from "@/components/admin/product-side";
 import { Badge } from "@/components/ui/badge";
 import { INVENTORY_TYPE_LABELS } from "@/constants/admin-products";
@@ -34,6 +35,7 @@ export default function AdminProductPage({ params }: PageProps<"/admin/products/
 async function ProductDetail({ id }: { id: string }) {
   const [product, options] = await Promise.all([productService.getProduct(id), productService.getFormOptions()]);
   if (!product) notFound();
+  const set = options.sets.find((item) => item.id === product.setId);
 
   return (
     <>
@@ -60,6 +62,7 @@ async function ProductDetail({ id }: { id: string }) {
         <div className="border-rule max-lg:order-2 max-lg:border-t lg:border-r">
           <ListingEditor product={product} />
           <ProductForm options={options} product={product} />
+          {set && <SetEditor set={set} />}
           <InventoryHistory changes={product.inventory} />
         </div>
         <ProductSide product={product} />

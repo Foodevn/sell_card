@@ -5,11 +5,12 @@ import { Suspense, type ReactNode } from "react";
 import { OrderActions } from "@/components/admin/order-actions";
 import { OrderStatusBadge, PaymentStatusBadge } from "@/components/order/order-badges";
 import { OrderItemList, OrderTotals } from "@/components/order/order-items";
+import { PreorderNote } from "@/components/order/preorder-note";
 import { OrderTimeline } from "@/components/order/order-timeline";
 import { CopyButton } from "@/components/ui/copy-button";
 import { PAYMENT_METHODS, SHIPPING_METHOD_LABELS } from "@/constants/checkout";
 import { ROUTES } from "@/constants/routes";
-import { formatDateTime, formatPhone, formatVnd } from "@/lib/format";
+import { formatDate, formatDateTime, formatPhone, formatVnd } from "@/lib/format";
 import { orderService } from "@/services/order.service";
 
 // Chi tiết đơn cho shop: sản phẩm cần lấy, người nhận, thanh toán, vận chuyển, lịch sử và thao tác xử lý.
@@ -97,7 +98,14 @@ async function OrderDetail({ code }: { code: string }) {
       <div className="grid flex-1 grid-cols-1 lg:grid-cols-[minmax(0,1fr)_22rem]">
         <div className="border-rule lg:border-r">
           <Section title={`Sản phẩm cần lấy (${quantity})`}>
-            <OrderItemList items={order.items} linkToProduct />
+            {order.preorderReleaseDate && (
+              <div className="border-b border-rule px-4 py-3 sm:px-6">
+                <PreorderNote>
+                  Đơn có hàng đặt trước, phát hành {formatDate(order.preorderReleaseDate)}. Không giao trước ngày này.
+                </PreorderNote>
+              </div>
+            )}
+            <OrderItemList items={order.items} linkTo="admin" />
             <OrderTotals {...order} />
           </Section>
 

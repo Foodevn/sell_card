@@ -15,6 +15,7 @@ import { ROUTES } from "@/constants/routes";
 import { SITE } from "@/constants/site";
 import { cardSpecLine } from "@/lib/card";
 import { formatVnd } from "@/lib/format";
+import { setKeyOf } from "@/models/dto/card.dto";
 import { cardService } from "@/services/card.service";
 
 // Trang chi tiết: Tech Grid mức vừa. Ảnh lớn trong khung ngắm + holo khi rê chuột,
@@ -52,7 +53,7 @@ async function CardDetail({ id }: { id: string }) {
     cardService.listOtherVersions(card),
     cardService.listSameSet(card, SAME_SET_LIMIT),
   ]);
-  const setHref = `${ROUTES.cards}?${CATALOG_PARAMS.set}=${encodeURIComponent(card.setCode)}`;
+  const setHref = `${ROUTES.cards}?${CATALOG_PARAMS.set}=${encodeURIComponent(setKeyOf(card))}`;
   const gameLabel = card.game ? GAME_LABELS[card.game] : "Phụ kiện";
   const gameHref = card.game
     ? `${ROUTES.cards}?${CATALOG_PARAMS.game}=${card.game}`

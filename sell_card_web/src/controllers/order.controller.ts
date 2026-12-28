@@ -6,7 +6,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { CACHE_TAGS } from "@/constants/cache";
 import { assertStaff, getCurrentProfile, isStaffRole } from "@/lib/auth/session";
 import { clientKey } from "@/lib/client-key";
-import { parseOrderCode, parseOrderLookup, parsePaymentChange, parsePlaceOrder, parseStatusChange } from "@/models/dto/order.dto";
+import { parseCartCheck, parseOrderCode, parseOrderLookup, parsePaymentChange, parsePlaceOrder, parseStatusChange } from "@/models/dto/order.dto";
 import { orderService, type OrderActionResult } from "@/services/order.service";
 
 // Controller đơn hàng: nhận request HTTP, kiểm tra input và quyền, gọi service, trả response.
@@ -56,6 +56,17 @@ export const orderController = {
       return NextResponse.json({ data: order });
     } catch (error) {
       return serverError("tra cứu đơn", error, "Chưa tra cứu được đơn do lỗi máy chủ. Thử lại sau ít phút.");
+    }
+  },
+
+  /** POST /api/cart/check  body { listingIds }: giá và tình trạng hiện tại của các món trong giỏ. */
+  async checkCart(request: NextRequest) {
+    const input = parseCartCheck(await readJson(request));
+    if (!input.ok) return NextResponse.json({ error: input.error }, { status: 400 });
+    try {
+      return NextResponse.json({ data: await orderService.checkCart(input.data) });
+    } catch (error) {
+      return serverError("kiểm tra giỏ hàng", error, "Chưa kiểm tra được giỏ hàng.");
     }
   },
 

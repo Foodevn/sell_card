@@ -28,7 +28,9 @@ export type OrderItemArtDto = Pick<
   "id" | "name" | "productType" | "setCode" | "setName" | "number" | "rarity" | "language" | "art" | "finish" | "grade" | "imageUrl"
 >;
 
-export interface OrderItemDto extends OrderItem {
+export interface OrderItemDto extends Omit<OrderItem, "releaseDate"> {
+  /** Hàng đặt trước chưa phát hành: ngày phát hành (YYYY-MM-DD); null nếu giao được ngay. */
+  preorderReleaseDate: string | null;
   lineTotalVnd: number;
   art: OrderItemArtDto | null;
 }
@@ -54,6 +56,8 @@ export interface OrderSummaryDto {
   shippingMethod: ShippingMethodId;
   trackingNumber: string | null;
   status: OrderStatus;
+  /** Ngày phát hành muộn nhất trong đơn (YYYY-MM-DD), null nếu không có hàng đặt trước. */
+  preorderReleaseDate: string | null;
   /** ISO datetime */
   createdAt: string;
 }
@@ -71,6 +75,8 @@ interface OrderBaseDto {
   status: OrderStatus;
   trackingNumber: string | null;
   events: OrderEventDto[];
+  /** Ngày phát hành muộn nhất trong đơn: cả đơn chỉ giao được từ ngày này. null nếu không có hàng đặt trước. */
+  preorderReleaseDate: string | null;
   /** ISO datetime */
   createdAt: string;
 }
@@ -95,7 +101,18 @@ export interface OrderTrackingDto extends OrderBaseDto {
   } | null;
 }
 
-export function toOrderSummaryDto(order: Order): OrderSummaryDto {
+const preorderDate = (item: OrderItem, today: string) =>
+  item.releaseDate !== null && item.releaseDate > today ? item.releaseDate : null;
+
+function latestPreorderDate(order: Order, today: string): string | null {
+  return order.items.reduce<string | null>((latest, item) => {
+    const date = preorderDate(item, today);
+    return date !== null && (latest === null || date > latest) ? date : latest;
+  }, null);
+}
+
+/** @param today Hôm nay theo giờ Việt Nam (YYYY-MM-DD), để biết hàng đã phát hành chưa. */
+export function toOrderSummaryDto(order: Order, today: string): OrderSummaryDto {
   return {
     code: order.code,
     userId: order.userId,
@@ -109,14 +126,27 @@ export function toOrderSummaryDto(order: Order): OrderSummaryDto {
     shippingMethod: order.shippingMethod,
     trackingNumber: order.trackingNumber,
     status: order.status,
+    preorderReleaseDate: latestPreorderDate(order, today),
     createdAt: order.createdAt.toISOString(),
   };
 }
 
-function toBaseDto(order: Order, artOf: (cardId: string) => OrderItemArtDto | null): OrderBaseDto {
+/** Dữ liệu ngoài đơn mà bản chi tiết cần: ảnh sản phẩm trong danh mục, ngày hôm nay (giờ Việt Nam). */
+export interface OrderViewContext {
+  artOf: (cardId: string) => OrderItemArtDto | null;
+  today: string;
+}
+
+function toBaseDto(order: Order, { artOf, today }: OrderViewContext): OrderBaseDto {
   return {
     code: order.code,
-    items: order.items.map((item) => ({ ...item, lineTotalVnd: item.priceVnd * item.quantity, art: artOf(item.cardId) })),
+    items: order.items.map(({ releaseDate, ...item }) => ({
+      ...item,
+      preorderReleaseDate: preorderDate({ releaseDate, ...item }, today),
+      lineTotalVnd: item.priceVnd * item.quantity,
+      art: artOf(item.cardId),
+    })),
+    preorderReleaseDate: latestPreorderDate(order, today),
     subtotalVnd: order.subtotalVnd,
     shippingMethod: order.shippingMethod,
     shippingFeeVnd: order.shippingFeeVnd,
@@ -131,8 +161,8 @@ function toBaseDto(order: Order, artOf: (cardId: string) => OrderItemArtDto | nu
   };
 }
 
-export function toOrderDetailDto(order: Order, artOf: (cardId: string) => OrderItemArtDto | null): OrderDetailDto {
-  return { ...toBaseDto(order, artOf), userId: order.userId, recipient: order.recipient, customerNote: order.customerNote };
+export function toOrderDetailDto(order: Order, context: OrderViewContext): OrderDetailDto {
+  return { ...toBaseDto(order, context), userId: order.userId, recipient: order.recipient, customerNote: order.customerNote };
 }
 
 /** "0900541187" -> "0900 *** 187" */
@@ -142,11 +172,11 @@ function maskPhone(phone: string): string {
 
 export function toOrderTrackingDto(
   order: Order,
-  artOf: (cardId: string) => OrderItemArtDto | null,
+  context: OrderViewContext,
   { withRecipient }: { withRecipient: boolean },
 ): OrderTrackingDto {
   return {
-    ...toBaseDto(order, artOf),
+    ...toBaseDto(order, context),
     recipient: withRecipient
       ? {
           fullName: order.recipient.fullName,
@@ -203,6 +233,27 @@ export function parseOrderCode(value: string): ParseResult<string> {
 export const MAX_ORDER_LINE_QUANTITY = 4;
 /** Số dòng tối đa của một đơn: chặn request bất thường. */
 const MAX_ORDER_LINES = 50;
+
+// ---- Kiểm tra giỏ hàng (POST /api/cart/check)
+
+/** Tình trạng hiện tại của một món trong giỏ. */
+export interface CartLineStatusDto {
+  listingId: string;
+  /** false: sản phẩm hoặc tình trạng này đã ngừng bán. */
+  onSale: boolean;
+  /** Số còn mua được, tối đa MAX_ORDER_LINE_QUANTITY (không lộ tồn kho thật). */
+  available: number;
+  /** null khi không còn sản phẩm. */
+  priceVnd: number | null;
+}
+
+export function parseCartCheck(input: unknown): ParseResult<string[]> {
+  const ids = (input as { listingIds?: unknown } | null)?.listingIds;
+  if (!Array.isArray(ids) || ids.length > MAX_ORDER_LINES || !ids.every((id) => typeof id === "string" && id.length <= 200)) {
+    return { ok: false, error: "Giỏ hàng không hợp lệ." };
+  }
+  return { ok: true, data: [...new Set(ids as string[])] };
+}
 
 export interface PlaceOrderLineDto {
   listingId: string;

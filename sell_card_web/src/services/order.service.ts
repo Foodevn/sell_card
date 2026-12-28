@@ -11,6 +11,8 @@ import { formatVnd } from "@/lib/format";
 import { toCardSummaryDto } from "@/models/dto/card.dto";
 import {
   MAX_ORDER_LINE_QUANTITY,
+  type CartLineStatusDto,
+  type OrderViewContext,
   toOrderDetailDto,
   toOrderSummaryDto,
   toOrderTrackingDto,
@@ -91,6 +93,11 @@ async function artLookup(order: Order): Promise<(cardId: string) => OrderItemArt
     arts.set(id, { id, name, productType, setCode, setName, number, rarity, language, art, finish, grade, imageUrl });
   }
   return (cardId) => arts.get(cardId) ?? null;
+}
+
+async function viewContext(order: Order): Promise<OrderViewContext> {
+  const [artOf, today] = await Promise.all([artLookup(order), cardRepository.today()]);
+  return { artOf, today };
 }
 
 /** Bảo hiểm vận chuyển: đúng công thức form thanh toán đang hiện cho khách (làm tròn tới nghìn đồng). */
@@ -224,7 +231,7 @@ function eventNote(order: Order, change: OrderStatusChangeDto): string | null {
 export const orderService = {
   async listOrders(query: ListOrdersQueryDto): Promise<OrderPageDto> {
     await ensureStaff(ROUTES.adminOrders);
-    const orders = await orderRepository.findMany(query);
+    const [orders, today] = await Promise.all([orderRepository.findMany(query), cardRepository.today()]);
     const sorted = [...orders].sort(SORTERS[query.sort]);
 
     const pageCount = Math.max(1, Math.ceil(sorted.length / query.limit));
@@ -232,7 +239,7 @@ export const orderService = {
     const start = (page - 1) * query.limit;
 
     return {
-      items: sorted.slice(start, start + query.limit).map(toOrderSummaryDto),
+      items: sorted.slice(start, start + query.limit).map((order) => toOrderSummaryDto(order, today)),
       total: sorted.length,
       page,
       pageCount,
@@ -250,7 +257,7 @@ export const orderService = {
   async getOrder(code: string): Promise<OrderDetailDto | null> {
     await ensureStaff(ROUTES.adminOrder(code));
     const order = await orderRepository.findByCode(code);
-    return order ? toOrderDetailDto(order, await artLookup(order)) : null;
+    return order ? toOrderDetailDto(order, await viewContext(order)) : null;
   },
 
   /**
@@ -260,8 +267,23 @@ export const orderService = {
   async listOrdersByUser(userId: string): Promise<OrderSummaryDto[]> {
     const viewer = await currentProfile();
     if (!viewer || (viewer.id !== userId && !isStaffRole(viewer.role))) return [];
-    const orders = await orderRepository.findByUser(userId);
-    return [...orders].sort(SORTERS.newest).map(toOrderSummaryDto);
+    const [orders, today] = await Promise.all([orderRepository.findByUser(userId), cardRepository.today()]);
+    return [...orders].sort(SORTERS.newest).map((order) => toOrderSummaryDto(order, today));
+  },
+
+  /** Giỏ hàng nằm ở trình duyệt nên có thể đã cũ: trả về món nào ngừng bán, còn mấy cái, giá bao nhiêu. */
+  async checkCart(listingIds: string[]): Promise<CartLineStatusDto[]> {
+    const found = new Map((await orderRepository.findListings(listingIds)).map((listing) => [listing.listingId, listing]));
+    return listingIds.map((listingId) => {
+      const listing = found.get(listingId);
+      const onSale = listing?.onSale ?? false;
+      return {
+        listingId,
+        onSale,
+        available: onSale && listing ? Math.min(Math.max(0, listing.availableQuantity), MAX_ORDER_LINE_QUANTITY) : 0,
+        priceVnd: listing?.priceVnd ?? null,
+      };
+    });
   },
 
   /** client null (không biết IP): không giới hạn. */
@@ -273,13 +295,13 @@ export const orderService = {
   async lookupOrder({ code, phone }: OrderLookupDto): Promise<OrderTrackingDto | null> {
     const order = await orderRepository.findByCode(code);
     if (!order || order.recipient.phone !== phone) return null;
-    return toOrderTrackingDto(order, await artLookup(order), { withRecipient: true });
+    return toOrderTrackingDto(order, await viewContext(order), { withRecipient: true });
   },
 
   /** Trang đặt hàng thành công: chỉ có mã đơn nên không trả thông tin người nhận. */
   async getOrderConfirmation(code: string): Promise<OrderTrackingDto | null> {
     const order = await orderRepository.findByCode(code);
-    return order ? toOrderTrackingDto(order, await artLookup(order), { withRecipient: false }) : null;
+    return order ? toOrderTrackingDto(order, await viewContext(order), { withRecipient: false }) : null;
   },
 
   /**

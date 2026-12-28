@@ -16,6 +16,8 @@ export interface OrderItem {
   gradeLabel: string | null;
   priceVnd: number;
   quantity: number;
+  /** Ngày phát hành hiện tại của set (YYYY-MM-DD), không phải lúc đặt: shop dời ngày thì đơn cũ cũng theo. */
+  releaseDate: string | null;
 }
 
 export interface OrderRecipient {

@@ -122,6 +122,8 @@ export type Database = {
           image_url: string | null;
           art_from: string;
           art_to: string;
+          /** Tình trạng mà price_history theo dõi. Cột do sql/product_admin.sql thêm. */
+          price_condition: Database["public"]["Enums"]["card_condition"] | null;
           is_active: boolean;
           created_at: string;
         };
@@ -145,6 +147,7 @@ export type Database = {
           image_url?: string | null;
           art_from?: string;
           art_to?: string;
+          price_condition?: Database["public"]["Enums"]["card_condition"] | null;
           is_active?: boolean;
           created_at?: string;
         };
@@ -168,6 +171,7 @@ export type Database = {
           image_url?: string | null;
           art_from?: string;
           art_to?: string;
+          price_condition?: Database["public"]["Enums"]["card_condition"] | null;
           is_active?: boolean;
           created_at?: string;
         };

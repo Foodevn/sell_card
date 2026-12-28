@@ -9,7 +9,7 @@ import { CopyButton } from "@/components/ui/copy-button";
 import { PAYMENT_METHODS, SHIPPING_METHODS } from "@/constants/checkout";
 import { ROUTES } from "@/constants/routes";
 import { SITE } from "@/constants/site";
-import { formatDateTime } from "@/lib/format";
+import { formatDate, formatDateTime } from "@/lib/format";
 import { normalizeOrderCode } from "@/models/dto/order.dto";
 import { orderService } from "@/services/order.service";
 
@@ -48,7 +48,9 @@ async function Confirmation({ searchParams }: { searchParams: PageProps<"/checko
   const steps = [
     "Shop xác nhận đơn trong giờ làm việc (9:00–21:00). Trạng thái mới hiện ở trang tra cứu.",
     "Thẻ được kiểm tra lại tình trạng, bọc sleeve, toploader và đóng hộp chống cong.",
-    `Giao qua ${shipping?.label ?? "đơn vị vận chuyển"}${shipping ? `, thường ${shipping.eta}` : ""}. Mã vận đơn hiện ở trang tra cứu.`,
+    `${order.preorderReleaseDate ? `Đơn có hàng đặt trước: shop giao từ ${formatDate(order.preorderReleaseDate)}, ` : "Giao "}` +
+      `qua ${shipping?.label ?? "đơn vị vận chuyển"}${shipping ? `, thường ${shipping.eta}` : ""}${order.preorderReleaseDate ? " sau khi gửi" : ""}. ` +
+      "Mã vận đơn hiện ở trang tra cứu.",
   ];
 
   return (

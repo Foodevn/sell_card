@@ -26,18 +26,28 @@ BEGIN
 END;
 $$;
 
--- Ghi giá tháng này vào biểu đồ: giá của tình trạng tốt nhất đang bán (NM trước, rồi LP...).
+-- Lịch sử giá của thẻ lẻ theo dõi MỘT tình trạng cố định (tốt nhất lúc thêm sản phẩm). Không cố định thì ẩn NM hay
+-- thêm NM sau LP sẽ làm biểu đồ nhảy giá dù không có giá nào đổi. NULL: hàng không bán theo tình trạng.
+ALTER TABLE public.products ADD COLUMN IF NOT EXISTS price_condition public.card_condition;
+UPDATE public.products p
+SET price_condition = (SELECT min(l.condition) FROM public.listings l WHERE l.product_id = p.id)
+WHERE p.price_condition IS NULL;
+
+-- Ghi giá tháng này vào biểu đồ, theo tình trạng đang theo dõi. Tình trạng đó đang ẩn thì giữ nguyên giá đã ghi.
 CREATE OR REPLACE FUNCTION public.record_product_price(p_product_id text)
 RETURNS void
 LANGUAGE sql
 SET search_path = ''
 AS $$
+    UPDATE public.products p
+    SET price_condition = (SELECT min(l.condition) FROM public.listings l WHERE l.product_id = p.id)
+    WHERE p.id = p_product_id AND p.price_condition IS NULL;
+
     INSERT INTO public.price_history (product_id, month, price)
     SELECT l.product_id, date_trunc('month', now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date, l.price
     FROM public.listings l
-    WHERE l.product_id = p_product_id AND l.is_active
-    ORDER BY l.condition NULLS FIRST
-    LIMIT 1
+    JOIN public.products p ON p.id = l.product_id
+    WHERE l.product_id = p_product_id AND l.is_active AND l.condition IS NOT DISTINCT FROM p.price_condition
     ON CONFLICT (product_id, month) DO UPDATE SET price = EXCLUDED.price;
 $$;
 
@@ -66,6 +76,8 @@ DECLARE
     v_new_set   jsonb := NULLIF(p_product->'new_set', 'null'::jsonb);
     v_card_id   int;
     v_group     text;
+    v_old_card  int;
+    v_old_group text;
     v_language  public.card_language := COALESCE((p_product->>'language')::public.card_language, 'EN');
     v_finish    public.card_finish := COALESCE((p_product->>'finish')::public.card_finish, 'normal');
     v_first     boolean := COALESCE((p_product->>'first_edition')::boolean, FALSE);
@@ -82,7 +94,7 @@ BEGIN
     END IF;
 
     IF NOT v_new THEN
-        SELECT t.category INTO v_category
+        SELECT t.category, p.card_id, p.print_group INTO v_category, v_old_card, v_old_group
         FROM public.products p JOIN public.product_types t ON t.id = p.type_id
         WHERE p.id = v_id
         FOR UPDATE OF p;
@@ -137,9 +149,25 @@ BEGIN
         RAISE EXCEPTION 'DUPLICATE_PRODUCT:%', v_duplicate;
     END IF;
 
+    -- Bản in khác / slab của cùng lá hiện ở "Phiên bản khác" nhờ chung print_group.
+    SELECT print_group INTO v_group
+    FROM public.products WHERE card_id = v_card_id AND id IS DISTINCT FROM v_id
+    ORDER BY created_at LIMIT 1;
+
     IF NOT v_new THEN
+        IF v_card_id IS NOT DISTINCT FROM v_old_card THEN
+            v_group := v_old_group;
+        ELSIF v_group IS NULL THEN
+            -- Sửa sang lá chưa có sản phẩm nào: tách khỏi lá cũ, trừ khi nhóm đang nối nhiều lá khác nhau
+            -- (bản EN - bản JP nối tay), lúc đó coi như chỉ sửa lỗi gõ và giữ nhóm.
+            v_group := CASE WHEN EXISTS (
+                SELECT 1 FROM public.products
+                WHERE print_group = v_old_group AND id <> v_id AND card_id IS DISTINCT FROM v_old_card
+            ) THEN v_old_group ELSE 'card-' || v_card_id END;
+        END IF;
+
         UPDATE public.products
-        SET type_id = v_type.id, set_id = v_set_id, card_id = v_card_id, name = p_product->>'name',
+        SET print_group = v_group, type_id = v_type.id, set_id = v_set_id, card_id = v_card_id, name = p_product->>'name',
             language = v_language, finish = v_finish, first_edition = v_first,
             grading_company = v_company, grade_score = v_score, cert_number = v_cert
         WHERE id = v_id;
@@ -152,9 +180,6 @@ BEGIN
         v_id := v_slug || '-' || v_n;
     END LOOP;
 
-    -- Bản in khác / slab của cùng lá hiện ở "Phiên bản khác" nhờ chung print_group.
-    SELECT print_group INTO v_group FROM public.products WHERE card_id = v_card_id ORDER BY created_at LIMIT 1;
-
     INSERT INTO public.products (id, type_id, set_id, card_id, name, language, finish, first_edition, print_group,
                                  grading_company, grade_score, cert_number)
     VALUES (v_id, v_type.id, v_set_id, v_card_id, p_product->>'name', v_language, v_finish, v_first,
@@ -163,6 +188,7 @@ BEGIN
     FOR v_listing IN
         SELECT * FROM jsonb_to_recordset(p_product->'listings')
             AS x(condition public.card_condition, price bigint, stock int, unit_cost bigint)
+        ORDER BY condition  -- tình trạng tốt nhất trước: record_product_price theo dõi giá của nó
     LOOP
         PERFORM public.save_listing(v_id, v_listing.condition, v_listing.price, TRUE);
         IF v_listing.stock > 0 THEN
@@ -218,6 +244,7 @@ $$;
 
 -- Nhập hàng (purchase, số dương) hoặc điều chỉnh sau kiểm kho (adjustment, dương / âm).
 -- Cộng / trừ vào tồn hiện tại, không ghi đè, nên không làm mất đơn vừa đặt cùng lúc.
+-- Thẻ đã chấm điểm: mỗi số chứng nhận là một món duy nhất nên tồn tối đa 1.
 CREATE OR REPLACE FUNCTION public.adjust_stock(
     p_product_id text,
     p_listing_id text,
@@ -242,6 +269,12 @@ BEGIN
     FOR UPDATE;
     IF NOT FOUND THEN
         RAISE EXCEPTION 'LISTING_NOT_FOUND';
+    END IF;
+    IF p_quantity > 0 AND v_listing.stock + p_quantity > 1 AND EXISTS (
+        SELECT 1 FROM public.products p JOIN public.product_types t ON t.id = p.type_id
+        WHERE p.id = p_product_id AND t.category = 'graded'
+    ) THEN
+        RAISE EXCEPTION 'SLAB_SINGLE';
     END IF;
     -- Không bớt vào phần đang giữ cho đơn chờ xác nhận.
     IF v_listing.stock + p_quantity < v_listing.reserved THEN

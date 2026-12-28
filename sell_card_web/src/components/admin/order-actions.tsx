@@ -156,7 +156,7 @@ export function OrderActions({ order }: { order: OrderDetailDto }) {
       </Block>
     ),
     delivered: (
-      <Block title="Đã giao" hint="Khách gửi trả trong 7 ngày (sai tình trạng so với mô tả) thì nhận lại hàng ở đây.">
+      <Block title="Đã giao" hint="Khách gửi trả trong 7 ngày (sai tình trạng so với mô tả) thì nhận lại hàng ở đây. Hàng cộng lại kho đúng tình trạng cũ: thẻ không còn đúng tình trạng thì vào sản phẩm, bớt ở mục Kiểm kho.">
         <ConfirmWithReason
           label="Nhận hàng trả lại"
           confirmLabel="Xác nhận trả hàng"

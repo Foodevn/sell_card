@@ -50,7 +50,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 }
 
 /** Đọc các dòng giá; bỏ qua tình trạng để trống cả giá lẫn số lượng. Trả về câu lỗi nếu nhập thiếu. */
-function readListings(data: FormData, conditions: Array<CardCondition | null>): NewListingDto[] | string {
+function readListings(data: FormData, conditions: Array<CardCondition | null>, graded: boolean): NewListingDto[] | string {
   const listings: NewListingDto[] = [];
   for (const condition of conditions) {
     const text = (name: string) => String(data.get(`${name}-${condition ?? "one"}`) ?? "").trim();
@@ -60,6 +60,7 @@ function readListings(data: FormData, conditions: Array<CardCondition | null>): 
     if (!priceVnd) return `Nhập giá bán${where}, ví dụ 350.000.`;
     const stock = text("stock") ? parseVndInput(text("stock")) : 0;
     if (stock === null) return `Số lượng${where} phải là số nguyên từ 0.`;
+    if (graded && stock > 1) return "Mỗi số chứng nhận là một thẻ duy nhất: số lượng tối đa 1. Thẻ khác thì thêm sản phẩm khác.";
     const unitCostVnd = text("cost") ? parseVndInput(text("cost")) : null;
     if (text("cost") && unitCostVnd === null) return `Giá vốn${where} phải là số, ví dụ 250.000.`;
     listings.push({ condition, priceVnd, stock, unitCostVnd });
@@ -109,7 +110,7 @@ export function ProductForm({ options, product }: { options: ProductFormOptionsD
           : null,
     };
 
-    const listings = product ? [] : readListings(data, conditions);
+    const listings = product ? [] : readListings(data, conditions, category === "graded");
     if (typeof listings === "string") {
       setNotice({ message: listings, tone: "error" });
       return;
@@ -311,7 +312,8 @@ export function ProductForm({ options, product }: { options: ProductFormOptionsD
             Giá và số lượng nhập
           </h2>
           <p className="px-4 pt-1 pb-3 text-sm text-mute sm:px-6">
-            {category === "single" ? "Chỉ điền tình trạng shop có bán, để trống các dòng còn lại. " : ""}
+            {category === "single" && "Chỉ điền tình trạng shop có bán, để trống các dòng còn lại. "}
+            {category === "graded" && "Mỗi số chứng nhận là một thẻ duy nhất nên số lượng là 1. "}
             Giá vốn không bắt buộc và khách không thấy.
           </p>
           {conditions.map((condition) => {

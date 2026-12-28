@@ -221,9 +221,31 @@ function parseNewSet(value: unknown): ParseResult<NewSetDto> {
   if (!code.ok) return code;
   const name = requiredText(set.name, "tên set", 150);
   if (!name.ok) return name;
-  const releaseDate = trimmed(set.releaseDate) || null;
-  if (releaseDate && !isIsoDate(releaseDate)) return fail("Ngày phát hành không hợp lệ.");
-  return { ok: true, data: { game, code: code.data.toUpperCase(), name: name.data, releaseDate } };
+  const releaseDate = parseReleaseDate(set.releaseDate);
+  if (!releaseDate.ok) return releaseDate;
+  return { ok: true, data: { game, code: code.data.toUpperCase(), name: name.data, releaseDate: releaseDate.data } };
+}
+
+/** Ngày phát hành bỏ trống nghĩa là đã phát hành (không phải hàng đặt trước). */
+function parseReleaseDate(value: unknown): ParseResult<string | null> {
+  const date = trimmed(value) || null;
+  return date && !isIsoDate(date) ? fail("Ngày phát hành không hợp lệ.") : { ok: true, data: date };
+}
+
+export interface UpdateSetDto {
+  name: string;
+  releaseDate: string | null;
+}
+
+/** Body của PATCH /api/admin/sets/:id. */
+export function parseUpdateSet(input: unknown): ParseResult<UpdateSetDto> {
+  const body = asRecord(input);
+  if (!body) return INVALID_BODY;
+  const name = requiredText(body.name, "tên set", 150);
+  if (!name.ok) return name;
+  const releaseDate = parseReleaseDate(body.releaseDate);
+  if (!releaseDate.ok) return releaseDate;
+  return { ok: true, data: { name: name.data, releaseDate: releaseDate.data } };
 }
 
 /** Body của PUT /api/admin/products/:id; loại nào cần trường nào do service kiểm tra theo product_types. */

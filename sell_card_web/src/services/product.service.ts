@@ -20,6 +20,7 @@ import {
   type ProductStatsDto,
   type SaveListingDto,
   type StockChangeDto,
+  type UpdateSetDto,
 } from "@/models/dto/product.dto";
 import { productRepository, ProductWriteError, type ProductWriteErrorCode } from "@/repositories/product.repository";
 
@@ -71,6 +72,8 @@ const ERRORS: Record<ProductWriteErrorCode, (detail: string | null) => Failure> 
   INVALID_QUANTITY: () => fail("invalid", "Số lượng không hợp lệ."),
   LISTING_NOT_FOUND: () => fail("not-found", "Không tìm thấy lựa chọn này. Tải lại trang rồi thử lại."),
   STOCK_TOO_LOW: (max) => fail("conflict", `Chỉ bớt được tối đa ${max}, không tính hàng đang giữ cho đơn chờ xác nhận.`),
+  SLAB_SINGLE: () =>
+    fail("conflict", "Mỗi số chứng nhận là một thẻ duy nhất nên tồn kho tối đa 1. Có thêm thẻ khác thì thêm sản phẩm mới."),
   FUNCTIONS_MISSING: () => fail("setup", "Database chưa được cập nhật: chạy file sql/product_admin.sql trong Supabase > SQL Editor rồi thử lại."),
 };
 
@@ -94,6 +97,19 @@ async function checkInfo(info: ProductInfoDto): Promise<Failure | null> {
   if (!info.rarity) return fail("invalid", "Nhập độ hiếm.");
   if (type.category === "graded" && !info.grade) return ERRORS.GRADE_REQUIRED(null);
   return null;
+}
+
+/** "rare", "RARE" -> "Rare" nếu shop đã có: bộ lọc độ hiếm phân biệt hoa thường, không để một độ hiếm thành hai. */
+async function withKnownRarity<T extends ProductInfoDto>(info: T, productId?: string): Promise<T> {
+  if (!info.rarity) return info;
+  const typed = info.rarity;
+  const counts = new Map<string, number>();
+  for (const { id, rarity } of await productRepository.findAll()) {
+    // Không tính chính sản phẩm đang sửa, để sửa được cách viết khi chỉ có mình nó dùng.
+    if (id !== productId && rarity.toLowerCase() === typed.toLowerCase()) counts.set(rarity, (counts.get(rarity) ?? 0) + 1);
+  }
+  const [known] = [...counts].sort(([, a], [, b]) => b - a)[0] ?? [typed];
+  return { ...info, rarity: known };
 }
 
 const slugify = (text: string) =>
@@ -185,13 +201,19 @@ export const productService = {
     const invalid = await checkInfo(product);
     if (invalid) return invalid;
     const slug = await buildSlug(product);
-    return write(async () => ({ id: await productRepository.create(product, slug) }));
+    const saved = await withKnownRarity(product);
+    return write(async () => ({ id: await productRepository.create(saved, slug) }));
   },
 
   async updateInfo(id: string, info: ProductInfoDto): Promise<ProductActionResult> {
     const invalid = await checkInfo(info);
     if (invalid) return invalid;
-    return write(async () => (await productRepository.updateInfo(id, info), null));
+    const saved = await withKnownRarity(info, id);
+    return write(async () => (await productRepository.updateInfo(id, saved), null));
+  },
+
+  async updateSet(id: number, set: UpdateSetDto): Promise<ProductActionResult> {
+    return (await productRepository.updateSet(id, set)) ? { ok: true, data: null } : fail("not-found", "Không tìm thấy set này.");
   },
 
   setActive(id: string, isActive: boolean): Promise<ProductActionResult> {

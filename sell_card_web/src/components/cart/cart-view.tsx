@@ -8,6 +8,7 @@ import { CardArt } from "@/components/card/card-art";
 import { MinusIcon, PlusIcon } from "@/components/ui/icons";
 import { ROUTES } from "@/constants/routes";
 import { MAX_QUANTITY_PER_LINE, useCart, type CartLine } from "@/hooks/use-cart";
+import { useCartCheck, type CartLineCheck } from "@/hooks/use-cart-check";
 import { formatDate, formatVnd } from "@/lib/format";
 
 // Giỏ hàng: trang trí tối thiểu, chỉ giữ màu nhấn và font (docs/spec.md, "Áp dụng theo từng trang").
@@ -23,9 +24,20 @@ export function lineMeta(line: Pick<CartLine, "spec" | "condition" | "gradeLabel
     .join(" · ");
 }
 
+/** Vì sao chưa đặt được dòng này với số lượng đang chọn; null nếu đặt được (hoặc chưa kiểm tra xong). */
+function lineProblem(line: CartLine, check: CartLineCheck | undefined): string | null {
+  if (!check) return null;
+  if (!check.onSale) return "Đã ngừng bán. Xoá khỏi giỏ để đặt các món còn lại.";
+  if (check.available === 0) return "Đã hết hàng. Xoá khỏi giỏ để đặt các món còn lại.";
+  if (check.available < line.quantity) return `Chỉ còn ${check.available}. Giảm số lượng để đặt được.`;
+  return null;
+}
+
 export function CartView() {
   use(browser("Giỏ hàng được lưu trong localStorage của trình duyệt."));
   const { lines, count, subtotalVnd, add, setQuantity, remove } = useCart();
+  const checks = useCartCheck();
+  const blocked = lines.some((line) => lineProblem(line, checks.get(line.listingId)) !== null);
   const [removed, setRemoved] = useState<CartLine | null>(null);
 
   const undo = removed && (
@@ -76,6 +88,7 @@ export function CartView() {
                 </Link>
                 <p className="font-mono text-xs break-words text-mute">{lineMeta(line)}</p>
                 <p className="tabular text-sm">{formatVnd(line.priceVnd)} / sản phẩm</p>
+                <CartLineNotice line={line} check={checks.get(line.listingId)} />
                 <div className="mt-2 flex flex-wrap items-center gap-3">
                   <div role="group" aria-label={`Số lượng ${line.name}`} className="flex items-center border border-rule">
                     <button
@@ -93,7 +106,7 @@ export function CartView() {
                     <button
                       type="button"
                       onClick={() => setQuantity(line.listingId, line.quantity + 1)}
-                      disabled={line.quantity >= MAX_QUANTITY_PER_LINE}
+                      disabled={line.quantity >= Math.min(MAX_QUANTITY_PER_LINE, checks.get(line.listingId)?.available ?? Infinity)}
                       aria-label="Thêm 1"
                       className="grid size-11 place-items-center hover:bg-cell disabled:cursor-not-allowed disabled:text-rule"
                     >
@@ -141,13 +154,36 @@ export function CartView() {
           <span className="font-semibold">Tổng tạm tính</span>
           <span className="tabular text-2xl font-bold">{formatVnd(subtotalVnd)}</span>
         </div>
-        <Link href={ROUTES.checkout} className="btn-primary w-full">
-          Tiến hành thanh toán
-        </Link>
+        {blocked ? (
+          <>
+            <button type="button" disabled className="btn-primary w-full">
+              Tiến hành thanh toán
+            </button>
+            <p className="text-sm text-sold">Có món chưa đặt được, xem ghi chú ở từng món.</p>
+          </>
+        ) : (
+          <Link href={ROUTES.checkout} className="btn-primary w-full">
+            Tiến hành thanh toán
+          </Link>
+        )}
         <Link href={ROUTES.cards} className="text-center text-sm underline underline-offset-2">
           Tiếp tục mua
         </Link>
       </aside>
+    </div>
+  );
+}
+
+function CartLineNotice({ line, check }: { line: CartLine; check: CartLineCheck | undefined }) {
+  const problem = lineProblem(line, check);
+  const previous = check?.previousPriceVnd ?? null;
+  return (
+    <div role="status" className="text-sm">
+      {problem ? (
+        <p className="font-medium text-sold">{problem}</p>
+      ) : (
+        previous !== null && previous !== line.priceVnd && <p>Giá vừa đổi, trước đó là {formatVnd(previous)}.</p>
+      )}
     </div>
   );
 }

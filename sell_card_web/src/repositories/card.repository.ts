@@ -11,7 +11,7 @@ import type { CardLanguage, ProductType } from "@/constants/products";
 import { createPublicClient } from "@/lib/supabase/public";
 import { normalize } from "@/lib/text";
 import type { Card } from "@/models/card.model";
-import { findShownListing } from "@/models/dto/card.dto";
+import { findShownListing, matchesSet } from "@/models/dto/card.dto";
 
 import { toCard } from "./mappers/card.mapper";
 
@@ -170,13 +170,16 @@ const includesOrEmpty = <T>(list: T[] | undefined, value: T) =>
   !list || list.length === 0 || list.includes(value);
 
 export const cardRepository = {
+  /** Hôm nay theo giờ Việt Nam (YYYY-MM-DD): cùng mốc với trạng thái pre-order của danh mục. */
+  today: todayInVietnam,
+
   async findMany(filter: FindCardsFilter): Promise<Card[]> {
     const cards = await loadCards();
     return cards.filter(
       (card) =>
         includesOrEmpty(filter.types, card.productType) &&
         (!filter.games?.length || (card.game !== null && filter.games.includes(card.game))) &&
-        includesOrEmpty(filter.sets, card.setCode) &&
+        matchesSet(card, filter.sets) &&
         includesOrEmpty(filter.rarities, card.rarity) &&
         includesOrEmpty(filter.languages, card.language) &&
         (!filter.q || matchesKeyword(card, filter.q)) &&

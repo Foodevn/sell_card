@@ -131,6 +131,18 @@ export function toCardSummaryDto(card: Card, filter?: ListingFilter): CardSummar
   };
 }
 
+/**
+ * Giá trị lọc set trên URL: kèm game vì mã set chỉ duy nhất trong một game (hai game có thể cùng có set PROMO).
+ * Link cũ chỉ có mã set vẫn lọc được, xem matchesSet.
+ */
+export function setKeyOf({ game, setCode }: Pick<Card, "game" | "setCode">): string {
+  return game ? `${game}:${setCode}` : setCode;
+}
+
+export function matchesSet(card: Card, sets: string[] = []): boolean {
+  return sets.length === 0 || sets.includes(setKeyOf(card)) || sets.includes(card.setCode);
+}
+
 export function toCardDetailDto(card: Card): CardDetailDto {
   return {
     ...toCardSummaryDto(card),

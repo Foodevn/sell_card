@@ -3,10 +3,11 @@ import type { ReactNode } from "react";
 import { OrderStatusBadge, PaymentStatusBadge } from "@/components/order/order-badges";
 import { OrderItemList, OrderTotals } from "@/components/order/order-items";
 import { OrderProgress } from "@/components/order/order-progress";
+import { PreorderNote } from "@/components/order/preorder-note";
 import { OrderTimeline } from "@/components/order/order-timeline";
 import { CopyButton } from "@/components/ui/copy-button";
 import { PAYMENT_METHODS, SHIPPING_METHOD_LABELS } from "@/constants/checkout";
-import { formatDateTime, formatVnd } from "@/lib/format";
+import { formatDate, formatDateTime, formatVnd } from "@/lib/format";
 import type { OrderTrackingDto } from "@/models/dto/order.dto";
 
 // Đơn hàng nhìn từ phía khách (trang tra cứu): tiến trình, giao hàng, thanh toán, sản phẩm, lịch sử.
@@ -67,6 +68,9 @@ export function OrderTracking({ order }: { order: OrderTrackingDto }) {
                 <span className="text-mute"> · chưa có mã vận đơn</span>
               )}
             </p>
+            {order.preorderReleaseDate && (order.status === "pending" || order.status === "packing") && (
+              <PreorderNote>Đơn có hàng đặt trước, shop giao từ {formatDate(order.preorderReleaseDate)}.</PreorderNote>
+            )}
             {order.recipient && (
               <p className="text-sm text-mute">
                 {order.recipient.fullName} · <span className="font-mono">{order.recipient.phoneMasked}</span> ·{" "}
@@ -87,7 +91,7 @@ export function OrderTracking({ order }: { order: OrderTrackingDto }) {
         <h3 id="tracking-items" className="border-b border-rule px-4 py-3 font-semibold sm:px-6">
           Sản phẩm
         </h3>
-        <OrderItemList items={order.items} linkToProduct />
+        <OrderItemList items={order.items} linkTo="shop" />
         <OrderTotals {...order} />
       </section>
 

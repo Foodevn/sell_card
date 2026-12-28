@@ -6,7 +6,7 @@ import { PrintButton } from "@/components/admin/print-button";
 import { PAYMENT_METHOD_SHORT_LABELS, SHIPPING_METHOD_LABELS } from "@/constants/checkout";
 import { ROUTES } from "@/constants/routes";
 import { SITE } from "@/constants/site";
-import { formatDateTime, formatPhone, formatVnd } from "@/lib/format";
+import { formatDate, formatDateTime, formatPhone, formatVnd } from "@/lib/format";
 import { orderService } from "@/services/order.service";
 
 // Phiếu đóng gói: in khổ A5/A4, bỏ vào hộp hoặc dán ngoài. Có ô tick từng món khi soạn hàng,
@@ -75,6 +75,12 @@ async function PackingSlip({ code }: { code: string }) {
             <p className="font-mono text-xs">{PAYMENT_METHOD_SHORT_LABELS[order.paymentMethod]}</p>
           </div>
         </section>
+
+        {order.preorderReleaseDate && (
+          <p className="border-b border-ink py-3 text-sm font-semibold">
+            Có hàng đặt trước, phát hành {formatDate(order.preorderReleaseDate)}. Chưa giao trước ngày này.
+          </p>
+        )}
 
         <section aria-label="Sản phẩm" className="py-4">
           <table className="w-full border-collapse text-sm">

@@ -58,6 +58,8 @@ Vai trò nằm ở `profiles.role` (`customer`, `staff`, `admin`). Người dùn
 - **Ghi sản phẩm và tồn kho qua hàm SQL** `save_product`, `save_listing`, `adjust_stock`, `set_product_active` (`sql/product_admin.sql`), cũng chỉ server gọi được. Tồn kho chỉ cộng / trừ kèm một dòng `inventory_transactions`, không ghi đè. Sản phẩm không xóa được, chỉ ẩn.
 - **Chống đặt đơn ảo** (`place_order_guarded`): mỗi IP tối đa 5 đơn / 10 phút và 20 đơn / ngày (nhân viên đặt hộ không tính), mỗi số điện thoại tối đa 3 đơn chờ xác nhận; tra cứu đơn tối đa 20 lần / 10 phút. Chỉ lưu mã băm của IP.
 - **Khóa tài khoản** có hiệu lực ngay ở web (`lib/auth/session.ts`) và ở RLS (`is_staff()`), không chờ phiên hết hạn.
+- **Lịch sử giá** của thẻ lẻ theo một tình trạng cố định (`products.price_condition`, tốt nhất lúc thêm sản phẩm), nên ẩn / thêm tình trạng khác không làm biểu đồ nhảy giá. Tháng không đổi giá thì web lấy giá của tháng trước đó.
+- **Hàng đặt trước** tính theo ngày phát hành hiện tại của set (sửa ở trang sản phẩm trong admin), kể cả với đơn đã đặt.
 - Ảnh sản phẩm nằm trong bucket công khai `product-images`; chỉ server tải lên được, sau khi kiểm tra là nhân viên.
 - Tồn kho: đơn chờ xác nhận chỉ **giữ hàng** (`reserved`); xác nhận (đóng gói) mới **trừ kho** (`stock`); hủy / hoàn thì trả lại. Số còn bán = `stock - reserved`.
 - View `user_overview` (profile + email, trạng thái, số đơn, tổng chi) chỉ khóa secret đọc được.
@@ -86,7 +88,7 @@ Vai trò nằm ở `profiles.role` (`customer`, `staff`, `admin`). Người dùn
 | `lib/supabase/config.ts` | Đọc biến môi trường, tên cookie phiên cố định `sb-sell-card-auth-token` cho cả client và server |
 | `lib/auth/session.ts` | Người đang đăng nhập + vai trò; `requireStaff()` chặn trang quản trị, `assertStaff()` / `assertAdmin()` chặn API quản trị |
 
-- Danh mục được cache theo tag `catalog` (`constants/cache.ts`). Thao tác làm đổi giá / tồn kho qua web (đặt đơn, đổi trạng thái đơn, sửa sản phẩm) tự làm mới cache. **Sửa dữ liệu trực tiếp trong Dashboard thì web thấy sau tối đa khoảng 1 giờ** (`cacheLife("hours")`) hoặc khi khởi động lại dev server. Hàng pre-order chuyển sang đã phát hành trong vòng khoảng 1 giờ sau 0h giờ Việt Nam.
+- Danh mục được cache theo tag `catalog` (`constants/cache.ts`). Thao tác làm đổi giá / tồn kho qua web (đặt đơn, đổi trạng thái đơn, sửa sản phẩm) tự làm mới cache (sửa sản phẩm: lượt xem kế tiếp thấy ngay; đơn hàng: sau một lượt xem). **Sửa dữ liệu trực tiếp trong Dashboard thì web thấy sau tối đa khoảng 1 giờ** (`cacheLife("hours")`) hoặc khi khởi động lại dev server. Hàng pre-order chuyển sang đã phát hành trong vòng khoảng 1 giờ sau 0h giờ Việt Nam.
 - `npm run build` cần `.env.local` và kết nối được Supabase, vì trang chủ / danh mục được prerender từ database.
 - `compose.yaml` để trống `SUPABASE_INTERNAL_URL`, nên server trong container gọi thẳng URL cloud. Muốn dùng Supabase local (Supabase CLI) thì đặt `SUPABASE_INTERNAL_URL=http://host.docker.internal:54321` trong file `.env` ở thư mục gốc repo rồi `docker compose up -d`.
 - Sửa `compose.yaml` xong phải chạy `docker compose up -d` để tạo lại container (dev server đang chạy sẽ dừng, chạy lại `docker compose exec web npm run dev`).
