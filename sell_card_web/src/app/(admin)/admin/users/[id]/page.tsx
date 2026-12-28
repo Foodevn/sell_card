@@ -85,7 +85,7 @@ async function UserDetail({ id }: { id: string }) {
         </div>
       </div>
 
-      <div className="grid flex-1 lg:grid-cols-[minmax(0,1fr)_22rem]">
+      <div className="grid flex-1 grid-cols-1 lg:grid-cols-[minmax(0,1fr)_22rem]">
         <div className="border-rule lg:border-r">
           <InfoList
             title="Liên hệ"

@@ -158,7 +158,8 @@ export const userRepository = {
 
   /**
    * Khóa / mở khóa bằng ban của Supabase Auth: tài khoản bị khóa không đăng nhập, không làm mới phiên được nữa.
-   * Phiên đang mở vẫn dùng được tới khi access token hết hạn (mặc định 1 giờ). false nếu không có người dùng này.
+   * Access token đang có vẫn hợp lệ tới khi hết hạn (mặc định 1 giờ) nên lib/auth/session.ts và is_staff()
+   * (sql/security.sql) tự kiểm tra trạng thái khóa. false nếu không có người dùng này.
    */
   async setLocked(id: string, locked: boolean): Promise<boolean> {
     if (!isUuid(id)) return false;

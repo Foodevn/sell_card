@@ -4,7 +4,8 @@ import { revalidateTag } from "next/cache";
 import { NextResponse, type NextRequest } from "next/server";
 
 import { CACHE_TAGS } from "@/constants/cache";
-import { assertStaff, getSessionUser } from "@/lib/auth/session";
+import { assertStaff, getCurrentProfile, isStaffRole } from "@/lib/auth/session";
+import { clientKey } from "@/lib/client-key";
 import { parseOrderCode, parseOrderLookup, parsePaymentChange, parsePlaceOrder, parseStatusChange } from "@/models/dto/order.dto";
 import { orderService, type OrderActionResult } from "@/services/order.service";
 
@@ -15,6 +16,7 @@ const FAILURE_STATUS: Record<Extract<OrderActionResult<unknown>, { ok: false }>[
   invalid: 400,
   "not-found": 404,
   conflict: 409,
+  "too-many": 429,
 };
 
 function failure(result: Extract<OrderActionResult<unknown>, { ok: false }>) {
@@ -35,7 +37,7 @@ async function readJson(request: NextRequest): Promise<unknown> {
 
 export const orderController = {
   // Tra cứu dùng POST để số điện thoại không nằm trên URL (lịch sử trình duyệt, log).
-  // Khi chạy thật: giới hạn số lần thử theo IP để không dò được đơn của người khác.
+  // Giới hạn số lần thử theo IP để không dò được đơn của người khác.
   async lookup(request: NextRequest) {
     const input = parseOrderLookup(await readJson(request));
     if (!input.ok) {
@@ -43,6 +45,9 @@ export const orderController = {
     }
 
     try {
+      if (!(await orderService.allowLookup(clientKey(request.headers)))) {
+        return NextResponse.json({ error: "Bạn tra cứu quá nhiều lần. Thử lại sau khoảng 10 phút." }, { status: 429 });
+      }
       const order = await orderService.lookupOrder(input.data);
       if (!order) {
         // Không nói rõ sai mã hay sai số điện thoại.
@@ -63,10 +68,13 @@ export const orderController = {
 
     try {
       // Không bắt buộc đăng nhập. Đã đăng nhập mà form không gửi email thì lấy email tài khoản cho đơn.
-      const user = await getSessionUser();
+      // Tài khoản bị khóa: getCurrentProfile trả null, đơn tính như khách vãng lai.
+      const user = await getCurrentProfile();
       const recipient = { ...input.data.recipient, email: input.data.recipient.email ?? user?.email ?? null };
 
-      const result = await orderService.placeOrder({ ...input.data, recipient }, user?.id ?? null);
+      // Nhân viên đặt hộ nhiều khách từ cùng một mạng: không giới hạn theo IP.
+      const client = user && isStaffRole(user.role) ? null : clientKey(request.headers);
+      const result = await orderService.placeOrder({ ...input.data, recipient }, { userId: user?.id ?? null, client });
       if (!result.ok) return failure(result);
 
       // Đơn mới giữ hàng (reserved): số bán được trên danh mục đã đổi.

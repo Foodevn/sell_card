@@ -94,7 +94,7 @@ export function UserActions({ user, canChangeRole }: { user: UserDetailDto; canC
         <p className="text-xs text-mute">
           {locked
             ? "Mở khóa thì người dùng đăng nhập và đặt hàng lại được."
-            : "Người dùng không đăng nhập, đặt hàng được nữa; đơn cũ vẫn giữ nguyên."}
+            : "Có hiệu lực ngay: người dùng mất quyền ở mọi trang và không đăng nhập lại được. Đơn cũ vẫn giữ nguyên."}
         </p>
         {locked ? (
           <button

@@ -56,7 +56,7 @@ async function ProductDetail({ id }: { id: string }) {
         </p>
       </div>
 
-      <div className="grid flex-1 lg:grid-cols-[minmax(0,1fr)_20rem]">
+      <div className="grid flex-1 grid-cols-1 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="border-rule max-lg:order-2 max-lg:border-t lg:border-r">
           <ListingEditor product={product} />
           <ProductForm options={options} product={product} />

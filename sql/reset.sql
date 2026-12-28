@@ -32,6 +32,10 @@ DROP TABLE IF EXISTS
 CASCADE;
 
 DROP FUNCTION IF EXISTS public.place_order(jsonb);
+-- sql/security.sql
+DROP FUNCTION IF EXISTS public.place_order_guarded(jsonb, text);
+DROP FUNCTION IF EXISTS public.hit_rate_limit(text, int, int);
+DROP TABLE    IF EXISTS public.rate_limits;
 -- sql/product_admin.sql (save_listing bị xoá cùng enum card_condition bên dưới; bucket ảnh giữ nguyên)
 DROP FUNCTION IF EXISTS public.save_product(jsonb);
 DROP FUNCTION IF EXISTS public.adjust_stock(text, text, text, int, bigint, text);

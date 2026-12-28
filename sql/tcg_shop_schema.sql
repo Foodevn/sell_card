@@ -6,7 +6,8 @@
 --    1. sql/reset.sql            (chỉ khi project đã chạy bản schema cũ)
 --    2. sql/tcg_shop_schema.sql  (file này)
 --    3. sql/product_admin.sql    (hàm quản lý sản phẩm, bucket ảnh)
---    4. sql/seed.sql             (dữ liệu mẫu)
+--    4. sql/security.sql         (chống đặt đơn ảo, khóa tài khoản có hiệu lực ngay)
+--    5. sql/seed.sql             (dữ liệu mẫu)
 --
 --  Mô hình khớp app (sell_card_web/src/models):
 --    games -> card_sets -> cards        : thông tin chung của lá bài
@@ -292,6 +293,7 @@ CREATE TRIGGER on_auth_user_created
 
 -- Người đang đăng nhập có phải nhân viên / quản trị không (dùng trong RLS).
 -- SECURITY DEFINER để đọc profiles mà không bị chính RLS của profiles chặn (tránh đệ quy).
+-- sql/security.sql thay bằng bản có kiểm tra tài khoản bị khóa.
 CREATE FUNCTION public.is_staff()
 RETURNS boolean
 LANGUAGE sql

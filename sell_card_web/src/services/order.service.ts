@@ -5,6 +5,7 @@ import { cache } from "react";
 import { SHIPPING_INSURANCE_RATE, SHIPPING_METHOD_LABELS, SHIPPING_METHODS } from "@/constants/checkout";
 import { ORDER_STATUS_LABELS, type OrderSortOption, type OrderStatus } from "@/constants/orders";
 import { ROUTES } from "@/constants/routes";
+import { SITE } from "@/constants/site";
 import { getCurrentProfile, isStaffRole, requireStaff } from "@/lib/auth/session";
 import { formatVnd } from "@/lib/format";
 import { toCardSummaryDto } from "@/models/dto/card.dto";
@@ -50,7 +51,7 @@ export type OrderActionResult<T> =
   | { ok: true; data: T }
   | {
       ok: false;
-      reason: "invalid" | "conflict" | "not-found";
+      reason: "invalid" | "conflict" | "not-found" | "too-many";
       error: string;
       /** Chỉ khi đặt đơn mà giá đã đổi: giá hiện tại theo listingId, để giỏ hàng cập nhật rồi khách đặt lại. */
       currentPrices?: Record<string, number>;
@@ -165,7 +166,7 @@ function checkLines(
 function placeOrderFailure(
   error: OrderWriteError,
   listings: Map<string, OrderListing>,
-): { reason: "invalid" | "conflict"; error: string } {
+): { reason: "invalid" | "conflict" | "too-many"; error: string } {
   const name = productLabel(error.listingId ? listings.get(error.listingId) : undefined);
   switch (error.code) {
     case "EMPTY_CART":
@@ -188,6 +189,16 @@ function placeOrderFailure(
       return {
         reason: "conflict",
         error: "Hôm nay shop đã nhận đủ số đơn tối đa. Bạn đặt lại vào ngày mai, hoặc gọi hotline để được hỗ trợ.",
+      };
+    case "RATE_LIMITED":
+      return {
+        reason: "too-many",
+        error: `Có quá nhiều đơn đặt từ mạng của bạn. Thử lại sau, hoặc gọi hotline ${SITE.hotline} để shop đặt giúp.`,
+      };
+    case "TOO_MANY_PENDING":
+      return {
+        reason: "too-many",
+        error: `Số điện thoại này đang có 3 đơn chờ xác nhận. Đợi shop xác nhận rồi đặt tiếp, hoặc gọi hotline ${SITE.hotline}.`,
       };
     default:
       // Mã lỗi của các hàm khác: không thể xảy ra khi đặt đơn.
@@ -253,6 +264,11 @@ export const orderService = {
     return [...orders].sort(SORTERS.newest).map(toOrderSummaryDto);
   },
 
+  /** client null (không biết IP): không giới hạn. */
+  async allowLookup(client: string | null): Promise<boolean> {
+    return client === null || orderRepository.allowLookup(client);
+  },
+
   /** Khách tra cứu: mã đơn và số điện thoại người nhận phải khớp. */
   async lookupOrder({ code, phone }: OrderLookupDto): Promise<OrderTrackingDto | null> {
     const order = await orderRepository.findByCode(code);
@@ -267,10 +283,13 @@ export const orderService = {
   },
 
   /**
-   * Đặt đơn (khách vãng lai: userId null). Giá lấy từ listing hiện tại, không tin giá trình duyệt gửi;
+   * Đặt đơn (khách vãng lai: userId null; client: mã nhận dạng để giới hạn số đơn, null thì bỏ qua). Giá lấy từ listing hiện tại, không tin giá trình duyệt gửi;
    * giá khách thấy trong giỏ chỉ dùng để báo "giá vừa đổi". Đơn mới chỉ giữ hàng, shop xác nhận mới trừ kho.
    */
-  async placeOrder(input: PlaceOrderDto, userId: string | null): Promise<OrderActionResult<{ code: string }>> {
+  async placeOrder(
+    input: PlaceOrderDto,
+    { userId, client }: { userId: string | null; client: string | null },
+  ): Promise<OrderActionResult<{ code: string }>> {
     const lines = mergeLines(input.lines);
     if (lines.length === 0) return { ok: false, reason: "invalid", error: "Giỏ hàng đang trống." };
 
@@ -300,7 +319,7 @@ export const orderService = {
         insurance_fee: insuranceFee(subtotalVnd, input.insured),
         expected_subtotal: subtotalVnd,
         lines: lines.map((line) => ({ listing_id: line.listingId, quantity: line.quantity })),
-      });
+      }, client);
       return { ok: true, data: { code } };
     } catch (error) {
       if (error instanceof OrderWriteError) return { ok: false, ...placeOrderFailure(error, listings) };

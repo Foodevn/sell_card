@@ -11,6 +11,7 @@ import { NextResponse } from "next/server";
 
 import { ROUTES } from "@/constants/routes";
 import type { UserRole } from "@/constants/users";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
 export interface SessionUser {
@@ -37,15 +38,24 @@ export async function getSessionUser(): Promise<SessionUser | null> {
   return { id: claims.sub, email: typeof claims.email === "string" && claims.email ? claims.email : null };
 }
 
-/** Người đang đăng nhập kèm profile (tên, số điện thoại, vai trò). Đọc bằng quyền của chính người đó (RLS). */
+/**
+ * Người đang đăng nhập kèm profile (tên, số điện thoại, vai trò); null nếu chưa đăng nhập HOẶC tài khoản đã bị khóa.
+ * Khóa trong Supabase Auth không hủy access token đang có (còn dùng được tới 1 giờ), nên phải xem trạng thái ở đây
+ * thì người bị khóa mới mất quyền ngay. Trạng thái chỉ khóa secret đọc được (view user_overview); id lấy từ JWT đã
+ * kiểm tra chữ ký nên mỗi người chỉ đọc được dòng của mình.
+ */
 export async function getCurrentProfile(): Promise<SessionProfile | null> {
   const user = await getSessionUser();
   if (!user) return null;
 
-  const supabase = await createClient();
-  // Chọn cột cụ thể: khóa publishable không có quyền đọc cột `note`.
-  const { data } = await supabase.from("profiles").select("full_name, phone, role").eq("id", user.id).maybeSingle();
-  if (!data) return null;
+  const { data, error } = await createAdminClient()
+    .from("user_overview")
+    .select("full_name, phone, role, status")
+    .eq("id", user.id)
+    .maybeSingle();
+  // Không đọc được thì coi như chưa đăng nhập: thà mất quyền tạm thời còn hơn cho người bị khóa đi qua.
+  if (error) console.error("[auth] không đọc được profile:", error.message);
+  if (!data || data.status === "locked") return null;
 
   return { ...user, fullName: data.full_name, phone: data.phone, role: data.role };
 }

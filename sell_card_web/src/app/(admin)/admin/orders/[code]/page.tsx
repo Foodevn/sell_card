@@ -94,7 +94,7 @@ async function OrderDetail({ code }: { code: string }) {
         </p>
       </div>
 
-      <div className="grid flex-1 lg:grid-cols-[minmax(0,1fr)_22rem]">
+      <div className="grid flex-1 grid-cols-1 lg:grid-cols-[minmax(0,1fr)_22rem]">
         <div className="border-rule lg:border-r">
           <Section title={`Sản phẩm cần lấy (${quantity})`}>
             <OrderItemList items={order.items} linkToProduct />

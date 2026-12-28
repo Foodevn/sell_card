@@ -81,7 +81,7 @@ export const cardService = {
 
     // Quy tắc hiển thị: hàng còn bán (kể cả pre-order) luôn đứng trước hàng đã hết.
     const sorted = ordered
-      .map((card) => toCardSummaryDto(card, query.conditions))
+      .map((card) => toCardSummaryDto(card, query))
       .sort((a, b) => Number(b.inStock) - Number(a.inStock) || SORTERS[query.sort](a, b));
 
     // Trang vượt quá số trang (vd. bỏ bớt bộ lọc trên link cũ) thì hiện trang cuối.

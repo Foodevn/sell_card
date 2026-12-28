@@ -597,6 +597,9 @@ export type Database = {
         };
         Returns: undefined;
       };
+      /** Chỉ service_role, hai hàm dưới đây nằm trong sql/security.sql. false: đã quá số lần. */
+      hit_rate_limit: { Args: { p_key: string; p_limit: number; p_window_seconds: number }; Returns: boolean };
+      place_order_guarded: { Args: { p_order: Json; p_client: string | null }; Returns: string };
       set_product_active: { Args: { p_product_id: string; p_is_active: boolean }; Returns: undefined };
     };
     Enums: {

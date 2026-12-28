@@ -7,7 +7,7 @@ import { OrderStatusBadge, PaymentStatusBadge } from "@/components/order/order-b
 import { PAYMENT_METHOD_SHORT_LABELS, SHIPPING_METHOD_LABELS } from "@/constants/checkout";
 import { ROUTES } from "@/constants/routes";
 import { formatDateTime, formatVnd } from "@/lib/format";
-import { getSessionUser } from "@/lib/auth/session";
+import { getCurrentProfile } from "@/lib/auth/session";
 import type { OrderSummaryDto } from "@/models/dto/order.dto";
 import { orderService } from "@/services/order.service";
 
@@ -30,7 +30,7 @@ export default function AccountOrdersPage() {
 }
 
 async function MyOrders() {
-  const user = await getSessionUser();
+  const user = await getCurrentProfile();
   if (!user) redirect(ROUTES.loginNext(ROUTES.accountOrders));
 
   const orders = await orderService.listOrdersByUser(user.id);

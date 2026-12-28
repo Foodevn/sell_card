@@ -1,8 +1,6 @@
 {
   "0": "Auth Forms and Checkout",
-  "4": "Order and User Detail Views",
   "6": "Dependencies and Lint Rules",
-  "8": "Card DTOs and Query Parsing",
   "19": "TypeScript Config",
   "22": "Admin Order Actions",
   "25": "Compose Web Service Config",

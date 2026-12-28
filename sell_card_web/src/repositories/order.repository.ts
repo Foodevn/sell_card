@@ -48,6 +48,8 @@ export const ORDER_WRITE_ERROR_CODES = [
   "INVALID_TRANSITION",
   "TRACKING_REQUIRED",
   "INVALID_PAYMENT_CHANGE",
+  "RATE_LIMITED",
+  "TOO_MANY_PENDING",
 ] as const;
 
 export type OrderWriteErrorCode = (typeof ORDER_WRITE_ERROR_CODES)[number];
@@ -78,6 +80,10 @@ function writeError(error: PostgrestError): Error {
 function readError(error: PostgrestError): Error {
   return new Error(`Đọc đơn hàng thất bại: ${error.message}`, { cause: error });
 }
+
+/** PostgREST không thấy hàm: database chưa chạy sql/security.sql. Shop vẫn bán được, chỉ thiếu giới hạn. */
+const FUNCTION_MISSING = "PGRST202";
+const warnNoLimits = () => console.warn("[orders] chưa có giới hạn số lần đặt / tra cứu: chạy sql/security.sql trong Supabase.");
 
 // ---- Đọc
 
@@ -199,10 +205,34 @@ export const orderRepository = {
     return (data satisfies OrderListingRow[]).map(toOrderListing);
   },
 
-  /** Đặt đơn (giữ hàng, chưa trừ kho). Trả về mã đơn. Lỗi nghiệp vụ: OrderWriteError. */
-  async placeOrder(payload: PlaceOrderPayload): Promise<string> {
-    const { data, error } = await createAdminClient().rpc("place_order", { p_order: payload });
+  /**
+   * Đặt đơn (giữ hàng, chưa trừ kho). Trả về mã đơn. Lỗi nghiệp vụ: OrderWriteError.
+   * client: mã băm IP để giới hạn số đơn, null thì chỉ giới hạn theo số điện thoại.
+   */
+  async placeOrder(payload: PlaceOrderPayload, client: string | null): Promise<string> {
+    const supabase = createAdminClient();
+    let { data, error } = await supabase.rpc("place_order_guarded", { p_order: payload, p_client: client });
+    if (error?.code === FUNCTION_MISSING) {
+      warnNoLimits();
+      ({ data, error } = await supabase.rpc("place_order", { p_order: payload }));
+    }
     if (error) throw writeError(error);
+    if (!data) throw new Error("Ghi đơn hàng thất bại: database không trả về mã đơn.");
+    return data;
+  },
+
+  /** Ghi nhận một lần tra cứu; false nếu người này đã tra quá nhiều. */
+  async allowLookup(client: string): Promise<boolean> {
+    const { data, error } = await createAdminClient().rpc("hit_rate_limit", {
+      p_key: `lookup:${client}`,
+      p_limit: 20,
+      p_window_seconds: 600,
+    });
+    if (error?.code === FUNCTION_MISSING) {
+      warnNoLimits();
+      return true;
+    }
+    if (error) throw readError(error);
     return data;
   },
 

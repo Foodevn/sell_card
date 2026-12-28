@@ -77,16 +77,36 @@ function cheapest(listings: Listing[]): Listing | undefined {
   );
 }
 
+/** Phần của bộ lọc áp dụng cho từng phiên bản bán (tình trạng, khoảng giá). */
+export interface ListingFilter {
+  conditions?: CardCondition[];
+  minPriceVnd?: number;
+  maxPriceVnd?: number;
+}
+
 /**
- * @param conditions Tình trạng đang lọc (nếu có): giá hiển thị lấy từ phiên bản khớp bộ lọc,
- * để khi lọc NM thì ô sản phẩm hiện giá NM chứ không phải giá rẻ nhất của tình trạng khác.
+ * Phiên bản đại diện cho sản phẩm trong lưới: rẻ nhất trong các phiên bản còn hàng khớp bộ lọc
+ * (sản phẩm đã hết sạch thì xét mọi phiên bản). undefined: sản phẩm không khớp bộ lọc.
+ * Danh mục vừa lọc vừa lấy giá hiển thị bằng hàm này, nên giá trên ô luôn nằm trong khoảng khách đang lọc.
  */
-export function toCardSummaryDto(card: Card, conditions: CardCondition[] = []): CardSummaryDto {
+export function findShownListing(card: Card, filter: ListingFilter = {}): Listing | undefined {
+  const { conditions = [], minPriceVnd = 0, maxPriceVnd = Infinity } = filter;
   const available = card.listings.filter((listing) => listing.stock > 0);
-  const matching = available.filter(
-    (listing) => listing.condition !== null && conditions.includes(listing.condition),
+  return cheapest(
+    (available.length > 0 ? available : card.listings).filter(
+      (listing) =>
+        (conditions.length === 0 ||
+          (listing.condition !== null && conditions.includes(listing.condition) && listing.stock > 0)) &&
+        listing.priceVnd >= minPriceVnd &&
+        listing.priceVnd <= maxPriceVnd,
+    ),
   );
-  const shown = cheapest(matching) ?? cheapest(available) ?? cheapest(card.listings);
+}
+
+/** @param filter Bộ lọc đang dùng (nếu có): lọc NM thì ô sản phẩm hiện giá NM, không phải giá rẻ nhất của tình trạng khác. */
+export function toCardSummaryDto(card: Card, filter?: ListingFilter): CardSummaryDto {
+  const available = card.listings.filter((listing) => listing.stock > 0);
+  const shown = findShownListing(card, filter);
 
   return {
     id: card.id,

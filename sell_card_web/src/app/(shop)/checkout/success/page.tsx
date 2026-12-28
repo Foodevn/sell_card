@@ -52,7 +52,7 @@ async function Confirmation({ searchParams }: { searchParams: PageProps<"/checko
   ];
 
   return (
-    <div className="grid flex-1 lg:grid-cols-[minmax(0,1fr)_26rem]">
+    <div className="grid flex-1 grid-cols-1 lg:grid-cols-[minmax(0,1fr)_26rem]">
       <div className="flex flex-col border-rule lg:border-r">
         <div className="viewfinder flex flex-col items-start gap-4 border-b border-rule px-4 py-10 sm:px-8">
           <p className="flex items-center gap-2 font-mono text-xs text-mute">

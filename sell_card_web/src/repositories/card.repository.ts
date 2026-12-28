@@ -11,6 +11,7 @@ import type { CardLanguage, ProductType } from "@/constants/products";
 import { createPublicClient } from "@/lib/supabase/public";
 import { normalize } from "@/lib/text";
 import type { Card } from "@/models/card.model";
+import { findShownListing } from "@/models/dto/card.dto";
 
 import { toCard } from "./mappers/card.mapper";
 
@@ -165,17 +166,6 @@ export interface FindCardsFilter {
   maxPriceVnd?: number;
 }
 
-function hasMatchingListing(card: Card, filter: FindCardsFilter): boolean {
-  const { conditions = [], minPriceVnd, maxPriceVnd } = filter;
-  return card.listings.some(
-    (item) =>
-      (conditions.length === 0 ||
-        (item.condition !== null && conditions.includes(item.condition) && item.stock > 0)) &&
-      (minPriceVnd === undefined || item.priceVnd >= minPriceVnd) &&
-      (maxPriceVnd === undefined || item.priceVnd <= maxPriceVnd),
-  );
-}
-
 const includesOrEmpty = <T>(list: T[] | undefined, value: T) =>
   !list || list.length === 0 || list.includes(value);
 
@@ -190,7 +180,7 @@ export const cardRepository = {
         includesOrEmpty(filter.rarities, card.rarity) &&
         includesOrEmpty(filter.languages, card.language) &&
         (!filter.q || matchesKeyword(card, filter.q)) &&
-        hasMatchingListing(card, filter),
+        findShownListing(card, filter) !== undefined,
     );
   },
 
