@@ -122,7 +122,7 @@ export type Database = {
           image_url: string | null;
           art_from: string;
           art_to: string;
-          /** Tình trạng mà price_history theo dõi. Cột do sql/product_admin.sql thêm. */
+          /** Tình trạng mà price_history theo dõi. */
           price_condition: Database["public"]["Enums"]["card_condition"] | null;
           is_active: boolean;
           created_at: string;
@@ -579,7 +579,7 @@ export type Database = {
         Args: { p_code: string; p_status: Database["public"]["Enums"]["payment_status"] };
         Returns: undefined;
       };
-      /** Chỉ service_role, các hàm dưới đây nằm trong sql/product_admin.sql. Trả về id sản phẩm. */
+      /** Chỉ service_role, các hàm dưới đây ở sql/tcg_shop_schema.sql phần 6c. Trả về id sản phẩm. */
       save_product: { Args: { p_product: Json }; Returns: string };
       save_listing: {
         Args: {
@@ -601,7 +601,7 @@ export type Database = {
         };
         Returns: undefined;
       };
-      /** Chỉ service_role, hai hàm dưới đây nằm trong sql/security.sql. false: đã quá số lần. */
+      /** Chỉ service_role, hai hàm dưới đây ở sql/tcg_shop_schema.sql phần 6b. false: đã quá số lần. */
       hit_rate_limit: { Args: { p_key: string; p_limit: number; p_window_seconds: number }; Returns: boolean };
       place_order_guarded: { Args: { p_order: Json; p_client: string | null }; Returns: string };
       set_product_active: { Args: { p_product_id: string; p_is_active: boolean }; Returns: undefined };

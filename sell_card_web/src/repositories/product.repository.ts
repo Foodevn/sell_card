@@ -11,7 +11,7 @@ import type { AdminProduct, CardSetOption, InventoryChange, ProductTypeOption } 
 
 // Repository sản phẩm cho trang quản trị: đọc cả hàng đang ẩn và số tồn thật bằng khóa secret (bỏ qua RLS),
 // nên người gọi (service / Route Handler) PHẢI kiểm tra quyền trước. Danh mục cho khách ở card.repository.ts.
-// Ghi qua các hàm trong sql/product_admin.sql để giá, tồn kho và lịch sử khớp nhau trong một giao dịch.
+// Ghi qua các hàm ở sql/tcg_shop_schema.sql phần 6c để giá, tồn kho và lịch sử khớp nhau trong một giao dịch.
 
 const PRODUCT_SELECT = `
   id, name, set_id, language, finish, first_edition, is_active, created_at,
@@ -103,7 +103,7 @@ export class ProductWriteError extends Error {
 }
 
 function writeError(error: PostgrestError): Error {
-  // PGRST202: API không thấy hàm, tức là chưa chạy sql/product_admin.sql.
+  // PGRST202: API không thấy hàm, tức là database thiếu phần 6c của sql/tcg_shop_schema.sql.
   if (error.code === "PGRST202") return new ProductWriteError("FUNCTIONS_MISSING");
   const match = /^([A-Z_]+)(?::(.+))?$/.exec(error.message);
   const code = PRODUCT_WRITE_ERROR_CODES.find((item) => item === match?.[1]);

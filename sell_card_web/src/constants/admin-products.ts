@@ -50,7 +50,7 @@ export type InventoryType = keyof typeof INVENTORY_TYPE_LABELS;
 export const MAX_PRICE_VND = 10_000_000_000;
 export const MAX_STOCK_CHANGE = 100_000;
 
-/** Khớp giới hạn của bucket product-images (sql/product_admin.sql) và dưới giới hạn body của Vercel (4,5 MB). */
+/** Khớp giới hạn của bucket product-images (sql/tcg_shop_schema.sql phần 10) và dưới giới hạn body của Vercel (4,5 MB). */
 export const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
 export const IMAGE_ACCEPT = "image/jpeg,image/png,image/webp";
 

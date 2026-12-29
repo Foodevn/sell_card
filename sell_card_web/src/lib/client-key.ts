@@ -2,7 +2,7 @@ import "server-only";
 
 import { createHmac } from "node:crypto";
 
-// Nhận ra "cùng một người dùng mạng" để giới hạn số lần đặt đơn / tra cứu (sql/security.sql).
+// Nhận ra "cùng một người dùng mạng" để giới hạn số lần đặt đơn / tra cứu (sql/tcg_shop_schema.sql phần 6b).
 // Database chỉ lưu mã băm, không lưu IP.
 
 /** IPv6: một thuê bao có cả dải /64 nên chỉ lấy 4 nhóm đầu, không thì đổi địa chỉ liên tục là qua được giới hạn. */

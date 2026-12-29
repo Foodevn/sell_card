@@ -81,9 +81,9 @@ function readError(error: PostgrestError): Error {
   return new Error(`Đọc đơn hàng thất bại: ${error.message}`, { cause: error });
 }
 
-/** PostgREST không thấy hàm: database chưa chạy sql/security.sql. Shop vẫn bán được, chỉ thiếu giới hạn. */
+/** PostgREST không thấy hàm: database thiếu phần 6b của sql/tcg_shop_schema.sql. Shop vẫn bán được, chỉ thiếu giới hạn. */
 const FUNCTION_MISSING = "PGRST202";
-const warnNoLimits = () => console.warn("[orders] chưa có giới hạn số lần đặt / tra cứu: chạy sql/security.sql trong Supabase.");
+const warnNoLimits = () => console.warn("[orders] chưa có giới hạn số lần đặt / tra cứu: chạy riêng phần 6 của sql/tcg_shop_schema.sql (không chạy cả file, sẽ xóa dữ liệu).");
 
 // ---- Đọc
 

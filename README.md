@@ -25,15 +25,16 @@ Web đọc và ghi toàn bộ dữ liệu trên Supabase cloud: không còn dữ
 
 ### Tạo database
 
-Mở Supabase Dashboard > SQL Editor, dán và chạy lần lượt từng file trong thư mục `sql/`:
+Mở Supabase Dashboard > SQL Editor, dán cả file rồi Run:
 
-| Thứ tự | File | Khi nào |
+| Thứ tự | File | Nội dung |
 | --- | --- | --- |
-| 1 | `sql/reset.sql` | Chỉ khi project đã chạy schema cũ. **Xoá sạch dữ liệu shop** (sản phẩm, đơn, profiles và vai trò admin), không xoá tài khoản trong Authentication |
-| 2 | `sql/tcg_shop_schema.sql` | Bảng, enum, RLS, trigger tạo profile, các hàm đặt đơn / đổi trạng thái đơn, view quản trị người dùng |
-| 3 | `sql/product_admin.sql` | Hàm quản lý sản phẩm, tồn kho và bucket ảnh cho `/admin/products`. Không đụng tới dữ liệu có sẵn, chạy lại được: **database đang dùng chỉ cần chạy thêm file này** |
-| 4 | `sql/security.sql` | Giới hạn số lần đặt đơn / tra cứu, khóa tài khoản có hiệu lực ngay. Không đụng tới dữ liệu có sẵn, chạy lại được: **database đang dùng chỉ cần chạy thêm file này** |
-| 5 | `sql/seed.sql` | Dữ liệu mẫu (game, set, sản phẩm, tồn kho, lịch sử giá, đơn mẫu). Chạy 1 lần, khi database còn trống |
+| 1 | `sql/tcg_shop_schema.sql` | **Tất cả** bảng, enum, hàm, trigger, RLS, view và bucket ảnh. Chạy một lần là đủ |
+| 2 | `sql/seed.sql` | Dữ liệu mẫu (game, set, sản phẩm, tồn kho, lịch sử giá, đơn mẫu), không bắt buộc. Chạy 1 lần, khi database còn trống |
+
+> **Cảnh báo:** `tcg_shop_schema.sql` xóa từng bảng nếu đã có rồi mới tạo lại. Chạy cả file trên database đang bán là **mất hết sản phẩm, đơn hàng và vai trò admin** (tài khoản trong Authentication vẫn còn). File chạy trong một giao dịch, lỗi giữa chừng thì dữ liệu cũ còn nguyên.
+
+Database đang bán mà chỉ cần cập nhật hàm: bôi đen **phần 6** của file (tới dòng `HẾT PHẦN 6`) rồi Run, không đụng tới dữ liệu. Thêm / đổi cột thì viết `ALTER TABLE` riêng cho database đó, đồng thời sửa file.
 
 Sửa schema thì sửa `sql/tcg_shop_schema.sql` và `sell_card_web/src/lib/supabase/database.types.ts` cho khớp nhau (kiểu viết tay; có thể sinh lại bằng `npx supabase gen types typescript --project-id <project-ref>`).
 
@@ -55,7 +56,7 @@ Vai trò nằm ở `profiles.role` (`customer`, `staff`, `admin`). Người dùn
 
 - **RLS bật trên mọi bảng.** Khóa publishable (lộ ra trình duyệt được) chỉ đọc được hàng đang bán, profile và đơn của chính mình.
 - **Ghi đơn hàng chỉ qua hàm SQL** `place_order`, `change_order_status`, `set_payment_status`: chỉ khóa secret (server) gọi được. Hàm khoá dòng tồn kho, lấy giá từ database, kiểm tra bước chuyển trạng thái hợp lệ, cập nhật `stock` / `reserved` và ghi `inventory_transactions`, `order_events` trong cùng một transaction.
-- **Ghi sản phẩm và tồn kho qua hàm SQL** `save_product`, `save_listing`, `adjust_stock`, `set_product_active` (`sql/product_admin.sql`), cũng chỉ server gọi được. Tồn kho chỉ cộng / trừ kèm một dòng `inventory_transactions`, không ghi đè. Sản phẩm không xóa được, chỉ ẩn.
+- **Ghi sản phẩm và tồn kho qua hàm SQL** `save_product`, `save_listing`, `adjust_stock`, `set_product_active` (phần 6c), cũng chỉ server gọi được. Tồn kho chỉ cộng / trừ kèm một dòng `inventory_transactions`, không ghi đè. Sản phẩm không xóa được, chỉ ẩn.
 - **Chống đặt đơn ảo** (`place_order_guarded`): mỗi IP tối đa 5 đơn / 10 phút và 20 đơn / ngày (nhân viên đặt hộ không tính), mỗi số điện thoại tối đa 3 đơn chờ xác nhận; tra cứu đơn tối đa 20 lần / 10 phút. Chỉ lưu mã băm của IP.
 - **Khóa tài khoản** có hiệu lực ngay ở web (`lib/auth/session.ts`) và ở RLS (`is_staff()`), không chờ phiên hết hạn.
 - **Lịch sử giá** của thẻ lẻ theo một tình trạng cố định (`products.price_condition`, tốt nhất lúc thêm sản phẩm), nên ẩn / thêm tình trạng khác không làm biểu đồ nhảy giá. Tháng không đổi giá thì web lấy giá của tháng trước đó.

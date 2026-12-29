@@ -1302,6 +1302,10 @@ FROM (VALUES
     ('l-pkm-stt-etb',              'sale',       -1,  NULL,     'CV261209-030', 'Đơn CV261209-030',                  '2026-12-09 14:30+07')
 ) AS v(listing_id, type, quantity, unit_cost, order_code, note, created_at);
 
+-- Biểu đồ giá của thẻ lẻ theo dõi tình trạng tốt nhất (products.price_condition).
+UPDATE products p
+SET price_condition = (SELECT min(l.condition) FROM listings l WHERE l.product_id = p.id);
+
 -- ---------------------------------------------------------------------
 -- 5. TỰ KIỂM: sai ở đâu thì RAISE EXCEPTION, cả file không ghi gì
 -- ---------------------------------------------------------------------

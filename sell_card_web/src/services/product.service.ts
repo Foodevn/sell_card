@@ -74,7 +74,12 @@ const ERRORS: Record<ProductWriteErrorCode, (detail: string | null) => Failure> 
   STOCK_TOO_LOW: (max) => fail("conflict", `Chỉ bớt được tối đa ${max}, không tính hàng đang giữ cho đơn chờ xác nhận.`),
   SLAB_SINGLE: () =>
     fail("conflict", "Mỗi số chứng nhận là một thẻ duy nhất nên tồn kho tối đa 1. Có thêm thẻ khác thì thêm sản phẩm mới."),
-  FUNCTIONS_MISSING: () => fail("setup", "Database chưa được cập nhật: chạy file sql/product_admin.sql trong Supabase > SQL Editor rồi thử lại."),
+  FUNCTIONS_MISSING: () =>
+    fail(
+      "setup",
+      "Database thiếu hàm hoặc kho ảnh nên chưa lưu được. Báo người quản lý web: chạy riêng phần 6 và phần 10 của " +
+        "sql/tcg_shop_schema.sql trong Supabase. Không chạy cả file, vì sẽ xóa hết dữ liệu shop.",
+    ),
 };
 
 async function write<T>(action: () => Promise<T>): Promise<ProductActionResult<T>> {

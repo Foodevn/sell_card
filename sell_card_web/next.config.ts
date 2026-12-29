@@ -4,7 +4,7 @@ import type { NextConfig } from "next";
 // Chạy trực tiếp trên máy thì không đặt biến -> dùng file watcher thường.
 const watchPollIntervalMs = Number(process.env.WATCH_POLL_INTERVAL_MS) || undefined;
 
-// Ảnh sản phẩm nằm trong bucket công khai product-images của Supabase Storage (sql/product_admin.sql).
+// Ảnh sản phẩm nằm trong bucket công khai product-images của Supabase Storage (sql/tcg_shop_schema.sql phần 10).
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL ? new URL(process.env.NEXT_PUBLIC_SUPABASE_URL) : null;
 
 const nextConfig: NextConfig = {
