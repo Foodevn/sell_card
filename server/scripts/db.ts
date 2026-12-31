@@ -15,14 +15,15 @@ const database = decodeURIComponent(url.pathname.slice(1));
 const readSql = (name: string) => readFile(path.join(import.meta.dirname, "../sql", name), "utf8");
 
 async function connect(): Promise<Connection> {
-  const options = { ...config.database, multipleStatements: true };
+  // mysql2 ghi thêm tên database vào object nhận được, nên mỗi lần gọi một object mới.
+  const open = (uri: string) => mysql.createConnection({ ...config.database, uri, multipleStatements: true });
   try {
-    return await mysql.createConnection(options);
+    return await open(url.href);
   } catch (error) {
     if ((error as { code?: string }).code !== "ER_BAD_DB_ERROR") throw error;
     const server = new URL(url);
     server.pathname = "/";
-    const connection = await mysql.createConnection({ ...options, uri: server.href });
+    const connection = await open(server.href);
     await connection.query("CREATE DATABASE ?? CHARACTER SET utf8mb4 COLLATE utf8mb4_bin", [database]);
     await connection.query("USE ??", [database]);
     console.info(`Đã tạo database ${database}.`);
