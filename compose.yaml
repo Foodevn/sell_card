@@ -1,16 +1,78 @@
-# Môi trường DEV cho Next.js (thư mục sell_card_web).
-# Container chỉ cung cấp Node.js; cài package và chạy app bằng lệnh tường minh:
+# Môi trường DEV: Node.js (client/ và server/), MySQL, và Mailpit để xem email gửi ra.
+# Container `app` chỉ cung cấp Node.js; cài package và chạy app bằng lệnh tường minh:
 #
-#   docker compose up -d --build           # bật container (chưa chạy app)
-#   docker compose exec web npm i          # cài package
-#   docker compose exec web npm run dev    # chạy app tại http://localhost:3000 (Ctrl+C để dừng)
-#   docker compose exec web bash           # mở shell trong container
-#   docker compose down                    # tắt container (giữ volume)
-#   docker compose down -v                 # tắt container và xoá node_modules/.next trong volume
+#   docker compose up -d --build           # bật MySQL, Mailpit và container app (chưa chạy app)
+#   docker compose exec app npm i          # cài package
+#   docker compose exec app npm run db:init   # tạo bảng
+#   docker compose exec app npm run db:seed   # dữ liệu mẫu (tùy chọn)
+#   docker compose exec app npm run dev    # chạy app tại http://localhost:5173 (Ctrl+C để dừng)
+#   docker compose down                    # tắt container (giữ dữ liệu)
+#   docker compose down -v                 # tắt container và XÓA cả dữ liệu MySQL, node_modules trong volume
+#
+# Bản Next.js cũ (thư mục sell_card_web) nằm ở service `web`, chỉ bật khi gọi rõ:
+#   docker compose --profile next up -d --build web
 name: sell_card
 
 services:
+  app:
+    build:
+      # Build context chỉ là thư mục docker/app (Dockerfile không COPY gì từ source code).
+      context: ./docker/app
+    image: sell_card-app:dev
+    init: true # Ctrl+C / docker compose down dừng container ngay
+    working_dir: /app
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "${APP_PORT:-5173}:5173"
+    volumes:
+      - .:/app
+      # node_modules nằm trong volume riêng của Docker:
+      # - không đè lên node_modules của máy host (binary Windows không chạy được trên Linux, và ngược lại)
+      # - đọc ghi nhanh hơn nhiều so với thư mục mount từ Windows
+      - app_node_modules:/app/node_modules
+      - app_client_node_modules:/app/client/node_modules
+      - app_server_node_modules:/app/server/node_modules
+    environment:
+      DATABASE_URL: mysql://sell_card:sell_card@db:3306/sell_card?allowPublicKeyRetrieval=true
+      TEST_DATABASE_URL: mysql://root:root@db:3306/sell_card_test
+      SITE_URL: http://localhost:${APP_PORT:-5173}
+      SMTP_URL: smtp://mail:1025
+      DEV_HOST: 0.0.0.0
+      # Docker Desktop trên Windows/macOS không chuyển sự kiện đổi file từ host vào container,
+      # nên phải dò theo chu kỳ thì hot reload mới hoạt động (đơn vị: ms). Code nằm trong filesystem của WSL2 hoặc chạy
+      # Docker trên Linux: đặt WATCH_POLL_INTERVAL_MS=0 và CHOKIDAR_USEPOLLING=false để tắt.
+      WATCH_POLL_INTERVAL_MS: ${WATCH_POLL_INTERVAL_MS:-1000}
+      CHOKIDAR_USEPOLLING: ${CHOKIDAR_USEPOLLING:-true}
+
+  db:
+    image: mysql:8.4
+    environment:
+      MYSQL_DATABASE: sell_card
+      MYSQL_USER: sell_card
+      MYSQL_PASSWORD: sell_card
+      MYSQL_ROOT_PASSWORD: root
+    ports:
+      # Chỉ mở cho máy này, để xem dữ liệu bằng MySQL Workbench, DBeaver...
+      - "127.0.0.1:${DB_PORT:-3306}:3306"
+    volumes:
+      - db_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-usell_card", "-psell_card"]
+      interval: 3s
+      timeout: 5s
+      retries: 40
+
+  # Hộp thư giả: mọi email app gửi hiện ở http://localhost:8025, không gửi ra ngoài.
+  mail:
+    image: axllent/mailpit
+    ports:
+      - "127.0.0.1:${MAIL_PORT:-8025}:8025"
+
+  # ---- Bản Next.js cũ (sell_card_web)
   web:
+    profiles: [next]
     build:
       # Build context chỉ là thư mục docker/web (Dockerfile không COPY gì từ source code).
       context: ./docker/web
@@ -47,5 +109,9 @@ services:
       - "host.docker.internal:host-gateway"
 
 volumes:
+  app_node_modules:
+  app_client_node_modules:
+  app_server_node_modules:
+  db_data:
   web_node_modules:
   web_next:

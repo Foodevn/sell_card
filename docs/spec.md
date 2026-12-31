@@ -4,14 +4,14 @@ Dec 9, 2026 · @hp
 
 ## Tổng quan
 
-Dự án là một web bán thẻ bài sưu tầm (Pokémon, One Piece, Yu-Gi-Oh!, Magic…). Web được xây bằng Next.js + Supabase, giao diện theo phong cách Tech Grid, và ra mắt theo 3 giai đoạn, bắt đầu từ một MVP trong 1–3 tháng.
+Dự án là một web bán thẻ bài sưu tầm (Pokémon, One Piece, Yu-Gi-Oh!, Magic…). Web được xây bằng React + Node.js + MySQL, giao diện theo phong cách Tech Grid, và ra mắt theo 3 giai đoạn, bắt đầu từ một MVP trong 1–3 tháng.
 
 | Hạng mục | Lựa chọn |
 | --- | --- |
 | Sản phẩm | Thẻ lẻ, hàng nguyên seal, thẻ đã chấm điểm, phụ kiện |
 | Khách hàng chính | Người chơi và người sưu tầm tại Việt Nam, chủ yếu mua trên điện thoại |
 | Giao diện | Tech Grid: nền xám, lưới kẻ mảnh, font pixel/monospace, màu nhấn cam |
-| Công nghệ | Next.js (Vercel) + Supabase (Postgres, Auth, Storage), region Singapore |
+| Công nghệ | React (Vite) + Node.js (Express) + MySQL |
 | Thanh toán | COD, VietQR, VNPay, MoMo, ZaloPay |
 | Vận chuyển | GHN, GHTK, Viettel Post |
 
@@ -128,24 +128,22 @@ Tech Grid được dùng mạnh ở trang chủ để tạo thương hiệu, và
 
 Web tham khảo: TCGplayer, Cardmarket (bộ lọc), Collectr (app bộ sưu tập), PriceCharting (biểu đồ giá).
 
-## Kỹ thuật: Next.js + Supabase
+## Kỹ thuật: React + Node.js + MySQL
 
-Next.js + Supabase đủ cho cả MVP lẫn khi web đã có lượng khách khá. Hai việc cần làm kỹ ngay từ đầu là bảng `listings` và phần trừ tồn kho.
+Bản đầu viết bằng Next.js + Supabase (thư mục `sell_card_web/`), tháng 12/2026 chuyển sang React + Node.js + MySQL để tách giao diện khỏi API và tự quản lý database. Hai việc cần làm kỹ là bảng `listings` và phần trừ tồn kho.
 
 ### Phân vai công nghệ
 
 | Tính năng | Công nghệ |
 | --- | --- |
-| Danh mục, bộ lọc, trang sản phẩm | Next.js App Router, Server Components |
-| Cơ sở dữ liệu | Supabase Postgres |
-| Đăng nhập | Supabase Auth (email, OTP, Google) |
-| Ảnh thẻ | Supabase Storage hoặc Cloudinary |
-| Phân quyền | Row Level Security (RLS) |
-| Tồn kho trực tiếp, đếm ngược | Supabase Realtime |
-| Webhook thanh toán | Next.js Route Handlers |
-| Trang admin | Khu `/admin` trong app Next.js |
-| Hosting | Vercel + Supabase cloud, region Singapore |
-| Thư viện kèm | Tailwind CSS, shadcn/ui, React Hook Form, Zod, Zustand, Resend |
+| Giao diện | React, Vite, React Router, Tailwind CSS (`client/`) |
+| API, trang quản trị, webhook thanh toán | Node.js, Express (`server/`) |
+| Cơ sở dữ liệu | MySQL 8 |
+| Đăng nhập | Tự làm: email + mật khẩu, Google, Facebook; phiên lưu trong MySQL |
+| Ảnh thẻ | Thu nhỏ bằng `sharp`, lưu trên server (`server/uploads/`) |
+| Phân quyền | Kiểm tra vai trò ở từng nhóm API (`server/src/routes`) |
+| Email | SMTP bất kỳ (Resend, Amazon SES, Gmail...) |
+| Hosting | Một máy chủ (VPS) chạy Node.js và MySQL, đặt sau Nginx hoặc Cloudflare |
 
 ### Cấu trúc dữ liệu
 
@@ -156,62 +154,19 @@ Next.js + Supabase đủ cho cả MVP lẫn khi web đã có lượng khách kh�
 
 ### Những chỗ cần cẩn thận
 
-- **Chống bán vượt tồn kho:** trừ kho bằng một hàm Postgres (gọi qua `rpc`) trong cùng giao dịch; giữ hàng trong giỏ 10–15 phút.
-- **Bật RLS cho mọi bảng:** khóa `anon` lộ ra trình duyệt; khóa `service_role` chỉ dùng ở server.
+- **Chống bán vượt tồn kho:** giữ hàng và trừ kho trong một giao dịch có khóa dòng (`server/src/repositories/order.repository.ts`).
+- **Quyền:** MySQL không tự phân quyền theo từng người dùng web như Supabase, nên API nào đọc dữ liệu riêng tư cũng phải đi qua `requireSignIn` / `requireStaff`.
 - **Webhook thanh toán:** chỉ đánh dấu đã thanh toán khi nhận IPN và đã kiểm tra chữ ký.
-- **Tìm kiếm tiếng Việt:** Postgres full-text + `unaccent` + `pg_trgm` cho giai đoạn đầu; Meilisearch hoặc Algolia khi có hàng chục nghìn sản phẩm.
-- **Gói miễn phí của Supabase:** chỉ dùng để phát triển vì có giới hạn và có thể bị tạm dừng; khi chạy thật nên dùng gói trả phí có sao lưu.
-- **Ảnh:** dùng `next/image` hoặc dịch vụ tạo nhiều kích thước ảnh.
+- **Tìm kiếm tiếng Việt:** đang tìm không dấu trong bộ nhớ, đủ cho vài trăm sản phẩm; Meilisearch hoặc Algolia khi có hàng chục nghìn sản phẩm.
+- **Sao lưu:** cả database lẫn thư mục ảnh, tự đặt lịch.
 
-## Môi trường dev bằng Docker
-
-Cả nhóm dev trên cùng một môi trường: Next.js chạy trong container Node 24, Supabase chạy local bằng Supabase CLI. Schema, migration và dữ liệu mẫu nằm trong repo, nên ai clone về cũng có database giống nhau. Phần này mới là thiết kế, chưa triển khai.
-
-### Thành phần
-
-| Thành phần | Chạy bằng | Địa chỉ |
-| --- | --- | --- |
-| Next.js dev server | Container `web` (compose.yaml) | localhost:3000 |
-| Supabase API | Supabase CLI | 127.0.0.1:54321 |
-| Supabase Studio | Supabase CLI | 127.0.0.1:54323 |
-| Postgres | Supabase CLI | 127.0.0.1:54322 |
-| Mailpit (xem email OTP khi dev) | Supabase CLI | 127.0.0.1:54324 |
-
-Mỗi thành viên chỉ cần cài Docker, Node.js (để chạy `npx supabase`) và Git.
-
-### File cần có trong repo
-
-- `Dockerfile.dev`: image Node 24 cho dev, chạy `next dev -H 0.0.0.0`.
-- `compose.yaml`: service `web`, mount code vào container, `node_modules` và `.next` để trong volume riêng, bật `WATCHPACK_POLLING` cho hot reload.
-- `.env.example`: mẫu biến môi trường; mỗi người copy thành `.env.local`, không commit.
-- `supabase/`: `config.toml`, `migrations/`, `seed.sql`.
-- `lib/supabase/client.ts` và `server.ts`: hai Supabase client dùng chung một tên cookie.
-- `.devcontainer/devcontainer.json`: cho ai dùng VS Code (không bắt buộc).
-
-### Quy trình
-
-1. Clone repo, chạy `npm install`.
-2. `npm run db:start` để bật Supabase; lấy key từ `npx supabase status` điền vào `.env.local`.
-3. `docker compose up --build` để bật Next.js.
-4. Cài package mới bằng `docker compose exec web npm install <tên>`.
-5. Đổi database bằng file migration (`npm run db:migration <tên>`), dựng lại bằng `npm run db:reset`.
-
-### Quy tắc nhóm
-
-- Mọi thay đổi database phải là file migration, không sửa tay trong Studio.
-- Dữ liệu mẫu (game, set, thẻ, tài khoản test) để trong `supabase/seed.sql`.
-- Commit `package-lock.json`; không commit `.env.local`.
-
-### Lưu ý kỹ thuật
-
-- Trình duyệt gọi Supabase qua `127.0.0.1:54321`, còn server trong container phải gọi qua `host.docker.internal:54321` (biến `SUPABASE_INTERNAL_URL`). Trên Linux cần thêm `extra_hosts: host-gateway`.
-- `@supabase/ssr` đặt tên cookie theo hostname, nên hai client phải dùng chung `cookieOptions.name` cố định; nếu không, server sẽ không thấy người dùng đã đăng nhập.
-- Trên production (Vercel) không đặt `SUPABASE_INTERNAL_URL`; code tự dùng `NEXT_PUBLIC_SUPABASE_URL`.
+Cách chạy trên máy, bằng Docker và đưa lên server thật: xem [README](../README.md).
 
 ## Bước tiếp theo
 
 - [ ] Chốt tên shop và màu nhấn (cam hoặc vàng)
-- [ ] Viết file SQL: các bảng, chính sách RLS, hàm trừ tồn kho
-- [ ] Dựng khung Next.js + Supabase, chuyển giao diện mẫu sang Tailwind
+- [x] Viết file SQL: các bảng, phần trừ tồn kho
+- [x] Dựng khung web, chuyển giao diện mẫu sang Tailwind
+- [ ] Chọn máy chủ, tên miền, dịch vụ gửi email
 - [ ] Chọn cổng thanh toán và đơn vị vận chuyển để đăng ký tài khoản merchant
 - [ ] Đăng ký website thương mại điện tử với Bộ Công Thương trước khi ra mắt
