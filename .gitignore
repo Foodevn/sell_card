@@ -1,2 +1,11 @@
-# Biến cho Docker Compose (ví dụ SUPABASE_INTERNAL_URL, WEB_PORT); mỗi máy một khác, không commit.
+node_modules/
+dist/
+*.tsbuildinfo
+
+# Biến môi trường (mật khẩu, khóa); mỗi máy một khác, không commit. Mẫu: server/.env.example
 .env
+.env.*
+!.env.example
+
+# Ảnh sản phẩm tải lên
+/server/uploads/
