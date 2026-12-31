@@ -14,7 +14,8 @@ import {
   type OrderStatus,
   type PaymentStatus,
 } from "@/constants/orders";
-import { EMAIL_ERROR, isValidEmail, isValidPhone, normalizePhone, PHONE_ERROR } from "@/lib/validation";
+import type { ErrorText } from "@/i18n/types";
+import { isValidEmail, isValidPhone, normalizePhone } from "@/lib/validation";
 import type { Order, OrderItem, OrderRecipient } from "@/models/order.model";
 
 import type { CardSummaryDto, ParseResult } from "./card.dto";
@@ -204,14 +205,12 @@ export function toLocalPhone(value: string): string {
   return normalizePhone(value).replace(/^\+84/, "0");
 }
 
-const ORDER_CODE_ERROR = "Mã đơn có dạng CV261209-042.";
-
 export function parseOrderLookup(input: unknown): ParseResult<OrderLookupDto> {
   const body = (input ?? {}) as Record<string, unknown>;
   const code = normalizeOrderCode(String(body.code ?? ""));
   const phone = String(body.phone ?? "");
-  if (!ORDER_CODE_PATTERN.test(code)) return { ok: false, error: ORDER_CODE_ERROR };
-  if (!isValidPhone(phone)) return { ok: false, error: PHONE_ERROR };
+  if (!ORDER_CODE_PATTERN.test(code)) return { ok: false, error: (t) => t.validation.orderCode };
+  if (!isValidPhone(phone)) return { ok: false, error: (t) => t.validation.phone };
   return { ok: true, data: { code, phone: toLocalPhone(phone) } };
 }
 
@@ -224,7 +223,7 @@ export function parseOrderCode(value: string): ParseResult<string> {
     // Chuỗi % hỏng: để nguyên, bước kiểm tra dạng mã đơn bên dưới sẽ báo lỗi.
   }
   const code = normalizeOrderCode(decoded);
-  return ORDER_CODE_PATTERN.test(code) ? { ok: true, data: code } : { ok: false, error: ORDER_CODE_ERROR };
+  return ORDER_CODE_PATTERN.test(code) ? { ok: true, data: code } : { ok: false, error: (t) => t.validation.orderCode };
 }
 
 // ---- Đặt đơn (POST /api/orders)
@@ -250,7 +249,7 @@ export interface CartLineStatusDto {
 export function parseCartCheck(input: unknown): ParseResult<string[]> {
   const ids = (input as { listingIds?: unknown } | null)?.listingIds;
   if (!Array.isArray(ids) || ids.length > MAX_ORDER_LINES || !ids.every((id) => typeof id === "string" && id.length <= 200)) {
-    return { ok: false, error: "Giỏ hàng không hợp lệ." };
+    return { ok: false, error: (t) => t.order.cartInvalid };
   }
   return { ok: true, data: [...new Set(ids as string[])] };
 }
@@ -281,10 +280,10 @@ function trimmed(value: unknown): string {
 }
 
 /** Chữ bắt buộc, có giới hạn độ dài (khớp độ dài cột trong bảng orders). */
-function requiredText(value: unknown, max: number, missing: string, label: string): ParseResult<string> {
+function requiredText(value: unknown, max: number, missing: ErrorText, label: ErrorText): ParseResult<string> {
   const text = trimmed(value);
   if (!text) return { ok: false, error: missing };
-  if (text.length > max) return { ok: false, error: `${label} dài tối đa ${max} ký tự.` };
+  if (text.length > max) return { ok: false, error: (t) => t.order.tooLong(label(t), max) };
   return { ok: true, data: text };
 }
 
@@ -292,17 +291,17 @@ function parseOrderLine(input: unknown): ParseResult<PlaceOrderLineDto> {
   const line = asRecord(input);
   const listingId = trimmed(line?.listingId);
   if (!line || !listingId || listingId.length > 100) {
-    return { ok: false, error: "Giỏ hàng có sản phẩm không hợp lệ. Tải lại trang rồi thử lại." };
+    return { ok: false, error: (t) => t.order.lineInvalid };
   }
 
   const quantity = line.quantity;
   if (typeof quantity !== "number" || !Number.isInteger(quantity) || quantity < 1 || quantity > MAX_ORDER_LINE_QUANTITY) {
-    return { ok: false, error: `Số lượng mỗi sản phẩm từ 1 đến ${MAX_ORDER_LINE_QUANTITY}.` };
+    return { ok: false, error: (t) => t.order.quantityRange(MAX_ORDER_LINE_QUANTITY) };
   }
 
   const price = line.priceVnd;
   if (price !== undefined && price !== null && (typeof price !== "number" || !Number.isInteger(price) || price < 0)) {
-    return { ok: false, error: "Giỏ hàng có giá không hợp lệ. Tải lại trang rồi thử lại." };
+    return { ok: false, error: (t) => t.order.linePriceInvalid };
   }
 
   return { ok: true, data: { listingId, quantity, priceVnd: typeof price === "number" ? price : null } };
@@ -311,32 +310,47 @@ function parseOrderLine(input: unknown): ParseResult<PlaceOrderLineDto> {
 /** Body của POST /api/orders: PlaceOrderInput (hooks/use-orders.ts), kèm giá khách thấy ở từng dòng. */
 export function parsePlaceOrder(input: unknown): ParseResult<PlaceOrderDto> {
   const body = asRecord(input);
-  if (!body) return { ok: false, error: "Dữ liệu đặt hàng không hợp lệ." };
+  if (!body) return { ok: false, error: (t) => t.order.bodyInvalid };
   const recipient = asRecord(body.recipient) ?? {};
 
   // Câu báo lỗi giống form thanh toán (components/cart/checkout-form.tsx).
-  const fullName = requiredText(recipient.fullName, 150, "Nhập họ tên người nhận.", "Họ tên");
+  const fullName = requiredText(
+    recipient.fullName,
+    150,
+    (t) => t.order.missing.fullName,
+    (t) => t.order.fullName,
+  );
   if (!fullName.ok) return fullName;
 
   const phone = toLocalPhone(trimmed(recipient.phone));
-  if (!phone) return { ok: false, error: "Nhập số điện thoại để shipper liên hệ." };
-  if (!isValidPhone(phone)) return { ok: false, error: PHONE_ERROR };
+  if (!phone) return { ok: false, error: (t) => t.order.missing.phone };
+  if (!isValidPhone(phone)) return { ok: false, error: (t) => t.validation.phone };
 
   const email = trimmed(recipient.email);
-  if (email && (!isValidEmail(email) || email.length > 255)) return { ok: false, error: EMAIL_ERROR };
+  if (email && (!isValidEmail(email) || email.length > 255)) return { ok: false, error: (t) => t.validation.email };
 
-  const province = requiredText(recipient.province, 100, "Nhập tỉnh / thành phố.", "Tỉnh / thành phố");
+  const province = requiredText(
+    recipient.province,
+    100,
+    (t) => t.order.missing.province,
+    (t) => t.order.province,
+  );
   if (!province.ok) return province;
 
-  const address = requiredText(recipient.address, 500, "Nhập số nhà, đường, phường / xã.", "Địa chỉ");
+  const address = requiredText(
+    recipient.address,
+    500,
+    (t) => t.order.missing.address,
+    (t) => t.order.address,
+  );
   if (!address.ok) return address;
 
   const note = trimmed(body.note);
-  if (note.length > 1000) return { ok: false, error: "Ghi chú dài tối đa 1000 ký tự." };
+  if (note.length > 1000) return { ok: false, error: (t) => t.order.tooLong(t.order.note, 1000) };
 
-  if (!Array.isArray(body.lines) || body.lines.length === 0) return { ok: false, error: "Giỏ hàng đang trống." };
+  if (!Array.isArray(body.lines) || body.lines.length === 0) return { ok: false, error: (t) => t.order.emptyCart };
   if (body.lines.length > MAX_ORDER_LINES) {
-    return { ok: false, error: `Mỗi đơn tối đa ${MAX_ORDER_LINES} sản phẩm khác nhau.` };
+    return { ok: false, error: (t) => t.order.tooManyLines(MAX_ORDER_LINES) };
   }
   const lines: PlaceOrderLineDto[] = [];
   for (const item of body.lines) {
@@ -346,11 +360,11 @@ export function parsePlaceOrder(input: unknown): ParseResult<PlaceOrderDto> {
   }
 
   const shippingMethod = String(body.shippingMethod ?? "");
-  if (!isShippingMethodId(shippingMethod)) return { ok: false, error: "Chọn cách giao hàng." };
+  if (!isShippingMethodId(shippingMethod)) return { ok: false, error: (t) => t.order.chooseShipping };
 
   const paymentMethod = String(body.paymentMethod ?? "");
   if (!isCheckoutPaymentMethodId(paymentMethod)) {
-    return { ok: false, error: "Shop chưa nhận cách thanh toán này. Tải lại trang rồi chọn cách khác." };
+    return { ok: false, error: (t) => t.order.paymentUnavailable };
   }
 
   return {
@@ -381,20 +395,20 @@ const TRACKING_NUMBER_PATTERN = /^[A-Z0-9._-]{1,50}$/;
 export function parseStatusChange(input: unknown): ParseResult<OrderStatusChangeDto> {
   const body = asRecord(input);
   const status = String(body?.status ?? "");
-  if (!body || !isOrderStatus(status)) return { ok: false, error: "Trạng thái đơn không hợp lệ." };
+  if (!body || !isOrderStatus(status)) return { ok: false, error: (t) => t.order.statusInvalid };
 
   if (status === "shipping") {
     const trackingNumber = trimmed(body.trackingNumber).replace(/\s/g, "").toUpperCase();
-    if (!trackingNumber) return { ok: false, error: "Nhập mã vận đơn trước khi chuyển sang đang giao." };
+    if (!trackingNumber) return { ok: false, error: (t) => t.order.trackingMissing };
     if (!TRACKING_NUMBER_PATTERN.test(trackingNumber)) {
-      return { ok: false, error: "Mã vận đơn chỉ gồm chữ, số và dấu . - _, tối đa 50 ký tự." };
+      return { ok: false, error: (t) => t.order.trackingInvalid };
     }
     return { ok: true, data: { status, trackingNumber } };
   }
 
   if (status === "cancelled" || status === "returned") {
-    const missing = status === "cancelled" ? "Nhập lý do hủy đơn." : "Nhập lý do hoàn trả.";
-    const reason = requiredText(body.reason, 500, missing, "Lý do");
+    const missing: ErrorText = (t) => (status === "cancelled" ? t.order.cancelReasonMissing : t.order.returnReasonMissing);
+    const reason = requiredText(body.reason, 500, missing, (t) => t.order.reason);
     if (!reason.ok) return reason;
     return { ok: true, data: { status, reason: reason.data } };
   }
@@ -412,7 +426,7 @@ export interface PaymentChangeDto {
 export function parsePaymentChange(input: unknown): ParseResult<PaymentChangeDto> {
   const status = asRecord(input)?.status;
   if (status !== "paid" && status !== "refunded") {
-    return { ok: false, error: "Trạng thái thanh toán chỉ nhận paid hoặc refunded." };
+    return { ok: false, error: (t) => t.order.paymentStatusInvalid };
   }
   return { ok: true, data: { status } };
 }
@@ -435,20 +449,20 @@ export function parseListOrdersQuery(params: URLSearchParams): ParseResult<ListO
   const q = params.get(ORDER_PARAMS.q)?.trim() || undefined;
 
   const status = params.get(ORDER_PARAMS.status) || undefined;
-  if (status !== undefined && !isOrderStatus(status)) return { ok: false, error: `trạng thái không hợp lệ: ${status}` };
+  if (status !== undefined && !isOrderStatus(status)) return { ok: false, error: (t) => t.query.invalid(t.query.status, status) };
 
   const payment = params.get(ORDER_PARAMS.payment) || undefined;
-  if (payment !== undefined && !isPaymentMethodId(payment)) return { ok: false, error: `thanh toán không hợp lệ: ${payment}` };
+  if (payment !== undefined && !isPaymentMethodId(payment)) return { ok: false, error: (t) => t.query.invalid(t.query.payment, payment) };
 
   const shipping = params.get(ORDER_PARAMS.shipping) || undefined;
-  if (shipping !== undefined && !isShippingMethodId(shipping)) return { ok: false, error: `vận chuyển không hợp lệ: ${shipping}` };
+  if (shipping !== undefined && !isShippingMethodId(shipping)) return { ok: false, error: (t) => t.query.invalid(t.query.shipping, shipping) };
 
   const sort = params.get(ORDER_PARAMS.sort) || "newest";
-  if (!isOrderSortOption(sort)) return { ok: false, error: `sắp xếp không hợp lệ: ${sort}` };
+  if (!isOrderSortOption(sort)) return { ok: false, error: (t) => t.query.invalid(t.query.sort, sort) };
 
   const pageParam = params.get(ORDER_PARAMS.page);
   const page = pageParam === null ? 1 : Number(pageParam);
-  if (!Number.isInteger(page) || page < 1) return { ok: false, error: "trang phải là số nguyên từ 1" };
+  if (!Number.isInteger(page) || page < 1) return { ok: false, error: (t) => t.query.fromOne(t.query.page) };
 
   return { ok: true, data: { q, status, payment, shipping, sort, page, limit: ORDERS_PAGE_SIZE } };
 }

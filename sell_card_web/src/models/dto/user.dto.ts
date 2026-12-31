@@ -72,17 +72,17 @@ export function parseListUsersQuery(params: URLSearchParams): ParseResult<ListUs
   const q = params.get(USER_PARAMS.q)?.trim() || undefined;
 
   const role = params.get(USER_PARAMS.role) || undefined;
-  if (role !== undefined && !isUserRole(role)) return { ok: false, error: `vai trò không hợp lệ: ${role}` };
+  if (role !== undefined && !isUserRole(role)) return { ok: false, error: (t) => t.query.invalid(t.query.role, role) };
 
   const status = params.get(USER_PARAMS.status) || undefined;
-  if (status !== undefined && !isUserStatus(status)) return { ok: false, error: `trạng thái không hợp lệ: ${status}` };
+  if (status !== undefined && !isUserStatus(status)) return { ok: false, error: (t) => t.query.invalid(t.query.status, status) };
 
   const sort = params.get(USER_PARAMS.sort) || "newest";
-  if (!isUserSortOption(sort)) return { ok: false, error: `sắp xếp không hợp lệ: ${sort}` };
+  if (!isUserSortOption(sort)) return { ok: false, error: (t) => t.query.invalid(t.query.sort, sort) };
 
   const pageParam = params.get(USER_PARAMS.page);
   const page = pageParam === null ? 1 : Number(pageParam);
-  if (!Number.isInteger(page) || page < 1) return { ok: false, error: "trang phải là số nguyên từ 1" };
+  if (!Number.isInteger(page) || page < 1) return { ok: false, error: (t) => t.query.fromOne(t.query.page) };
 
   return { ok: true, data: { q, role, status, sort, page, limit: USERS_PAGE_SIZE } };
 }
@@ -107,20 +107,20 @@ export type UpdateUserInputDto = { action: "role"; role: UserRole } | { action: 
 
 export function parseUpdateUserInput(body: unknown): ParseResult<UpdateUserInputDto> {
   if (typeof body !== "object" || body === null || Array.isArray(body)) {
-    return { ok: false, error: "Dữ liệu gửi lên không hợp lệ." };
+    return { ok: false, error: (t) => t.invalidBody };
   }
   const { role, locked } = body as Record<string, unknown>;
 
   if (role !== undefined && locked !== undefined) {
-    return { ok: false, error: "Mỗi lần chỉ đổi vai trò hoặc khóa / mở khóa, không làm cả hai." };
+    return { ok: false, error: (t) => t.user.oneChange };
   }
   if (role !== undefined) {
-    if (typeof role !== "string" || !isUserRole(role)) return { ok: false, error: `Vai trò không hợp lệ: ${String(role)}.` };
+    if (typeof role !== "string" || !isUserRole(role)) return { ok: false, error: (t) => t.user.roleInvalid(String(role)) };
     return { ok: true, data: { action: "role", role } };
   }
   if (locked !== undefined) {
-    if (typeof locked !== "boolean") return { ok: false, error: "`locked` phải là true hoặc false." };
+    if (typeof locked !== "boolean") return { ok: false, error: (t) => t.user.lockedInvalid };
     return { ok: true, data: { action: "lock", locked } };
   }
-  return { ok: false, error: "Thiếu `role` hoặc `locked`." };
+  return { ok: false, error: (t) => t.user.changeMissing };
 }

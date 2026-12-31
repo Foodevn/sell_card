@@ -2,6 +2,7 @@
 
 import { useRef, useState, type PointerEvent } from "react";
 
+import { useMessages } from "#i18n";
 import { CardArt, type CardArtSource } from "@/components/card/card-art";
 import { cx } from "@/lib/format";
 
@@ -30,6 +31,7 @@ function onTiltLeave(event: PointerEvent<HTMLDivElement>) {
 }
 
 export function CardViewer({ card }: { card: CardArtSource }) {
+  const t = useMessages();
   const [side, setSide] = useState<"front" | "back">("front");
   const dialogRef = useRef<HTMLDialogElement>(null);
   const hasBack = card.productType === "graded";
@@ -41,7 +43,7 @@ export function CardViewer({ card }: { card: CardArtSource }) {
           type="button"
           onClick={() => dialogRef.current?.showModal()}
           className="group relative w-[min(19rem,72vw)] cursor-zoom-in text-left focus-visible:outline-offset-8"
-          aria-label="Phóng to ảnh"
+          aria-label={t.card.enlarge}
         >
           <div
             onPointerMove={onTiltMove}
@@ -51,11 +53,11 @@ export function CardViewer({ card }: { card: CardArtSource }) {
             <CardArt card={card} side={side} priority sizes="(min-width: 1024px) 320px, 72vw" />
           </div>
         </button>
-        <p className="mt-6 font-mono text-xs text-mute">Bấm vào ảnh để phóng to</p>
+        <p className="mt-6 font-mono text-xs text-mute">{t.card.enlargeHint}</p>
       </div>
 
       {hasBack && (
-        <div role="group" aria-label="Chọn mặt ảnh" className="grid grid-cols-2 border-t border-rule">
+        <div role="group" aria-label={t.card.chooseSide} className="grid grid-cols-2 border-t border-rule">
           {(["front", "back"] as const).map((value) => (
             <button
               key={value}
@@ -67,7 +69,7 @@ export function CardViewer({ card }: { card: CardArtSource }) {
                 side === value ? "bg-ink text-white" : "hover:bg-cell",
               )}
             >
-              {value === "front" ? "Mặt trước" : "Mặt sau"}
+              {value === "front" ? t.card.front : t.card.back}
             </button>
           ))}
         </div>
@@ -75,19 +77,17 @@ export function CardViewer({ card }: { card: CardArtSource }) {
 
       <dialog
         ref={dialogRef}
-        aria-label={`Ảnh phóng to: ${card.name}`}
+        aria-label={t.card.enlarged(card.name)}
         onClick={(event) => {
           if (event.target === event.currentTarget) event.currentTarget.close();
         }}
         className="m-auto max-h-[94dvh] w-[min(34rem,94vw)] overflow-auto overscroll-contain border-2 border-ink bg-ground p-0 backdrop:bg-black/70"
       >
         <div className="flex items-center justify-between border-b border-rule px-4 py-2">
-          <p className="font-mono text-sm">
-            {card.name} · {side === "front" ? "mặt trước" : "mặt sau"}
-          </p>
+          <p className="font-mono text-sm">{side === "front" ? t.card.frontOf(card.name) : t.card.backOf(card.name)}</p>
           <form method="dialog">
             <button type="submit" className="btn-secondary min-h-11 px-4">
-              Đóng
+              {t.card.close}
             </button>
           </form>
         </div>

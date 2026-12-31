@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 
+import { useMessages } from "#i18n";
 import { CardItem } from "@/components/card/card-item";
 import { cx } from "@/lib/format";
 import type { CardSummaryDto } from "@/models/dto/card.dto";
@@ -20,9 +21,10 @@ const COLUMNS = {
 } as const;
 
 // Lưới kẻ ô như tủ trưng bày: mỗi ô có viền phải + dưới; khung ngoài cắt viền phải của cột cuối.
-export function CardList({ cards, empty = "Chưa có sản phẩm nào.", variant = "dense", priorityCount = 0 }: CardListProps) {
+export function CardList({ cards, empty, variant = "dense", priorityCount = 0 }: CardListProps) {
+  const t = useMessages();
   if (cards.length === 0) {
-    return <div className="px-4 py-16 text-center text-mute">{empty}</div>;
+    return <div className="px-4 py-16 text-center text-mute">{empty ?? t.common.noProducts}</div>;
   }
 
   return (

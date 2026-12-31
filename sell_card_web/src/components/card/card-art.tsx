@@ -1,8 +1,10 @@
 import Image from "next/image";
 import type { CSSProperties } from "react";
 
-import type { CardSummaryDto } from "@/models/dto/card.dto";
+import { useMessages } from "#i18n";
+import { typeName } from "@/lib/card";
 import { cx } from "@/lib/format";
+import type { CardSummaryDto } from "@/models/dto/card.dto";
 
 // Hình sản phẩm, luôn giữ tỷ lệ lá bài 5:7.
 // Khi chưa có ảnh chụp thật (imageUrl = null) thì vẽ mặt thẻ / hộp / slab bằng CSS + SVG.
@@ -182,6 +184,7 @@ function AccessoryShape({ code }: { code: string }) {
 }
 
 function AccessoryTile({ card }: { card: CardArtSource }) {
+  const t = useMessages();
   const { from, to } = card.art;
   return (
     <div
@@ -189,7 +192,9 @@ function AccessoryTile({ card }: { card: CardArtSource }) {
       style={{ background: `linear-gradient(160deg, ${from}, ${to})` }}
     >
       <AccessoryShape code={card.setCode} />
-      <span className="mt-[8%] font-mono text-[5cqw] text-white mix-blend-difference">{card.setName}</span>
+      <span className="mt-[8%] font-mono text-[5cqw] text-white mix-blend-difference">
+        {typeName(card.setCode, card.setName, t)}
+      </span>
     </div>
   );
 }
@@ -234,12 +239,13 @@ export function CardArt({
   priority,
   className,
 }: CardArtProps & { side?: "front" | "back" }) {
+  const t = useMessages();
   const label = [
     card.name,
     card.setCode,
     card.number,
     card.grade && `${card.grade.company} ${card.grade.score}`,
-    side === "back" && "(mặt sau)",
+    side === "back" && t.card.backLabel,
   ]
     .filter(Boolean)
     .join(" ");

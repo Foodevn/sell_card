@@ -7,10 +7,11 @@
 import "server-only";
 
 import { notFound, redirect } from "next/navigation";
-import { NextResponse } from "next/server";
+import type { NextResponse } from "next/server";
 
 import { ROUTES } from "@/constants/routes";
 import type { UserRole } from "@/constants/users";
+import { errorResponse } from "@/lib/error-response";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
@@ -76,10 +77,10 @@ export type GuardResult = { ok: true; profile: SessionProfile } | { ok: false; r
 async function guard(allowed: (role: UserRole) => boolean): Promise<GuardResult> {
   const profile = await getCurrentProfile();
   if (!profile) {
-    return { ok: false, response: NextResponse.json({ error: "Bạn cần đăng nhập để làm việc này." }, { status: 401 }) };
+    return { ok: false, response: await errorResponse((t) => t.access.signInRequired, 401) };
   }
   if (!allowed(profile.role)) {
-    return { ok: false, response: NextResponse.json({ error: "Tài khoản của bạn không có quyền làm việc này." }, { status: 403 }) };
+    return { ok: false, response: await errorResponse((t) => t.access.forbidden, 403) };
   }
   return { ok: true, profile };
 }

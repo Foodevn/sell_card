@@ -8,6 +8,7 @@ import {
   type CardLanguage,
   type ProductType,
 } from "@/constants/products";
+import type { ErrorText } from "@/i18n/types";
 import type { Card, CardArtPalette, Grade, Listing, PricePoint } from "@/models/card.model";
 
 // DTO: dữ liệu đi vào (query, body) và đi ra (response) giữa các tầng / client.
@@ -211,7 +212,7 @@ export interface PriceMoverDto {
   changePercent: number;
 }
 
-export type ParseResult<T> = { ok: true; data: T } | { ok: false; error: string };
+export type ParseResult<T> = { ok: true; data: T } | { ok: false; error: ErrorText };
 
 function parseMulti<T extends string>(
   params: URLSearchParams,
@@ -220,16 +221,16 @@ function parseMulti<T extends string>(
 ): ParseResult<T[]> {
   const values = params.getAll(name).filter(Boolean);
   const invalid = values.find((value) => !isValid(value));
-  if (invalid !== undefined) return { ok: false, error: `${name} không hợp lệ: ${invalid}` };
+  if (invalid !== undefined) return { ok: false, error: (t) => t.query.invalid(name, invalid) };
   return { ok: true, data: [...new Set(values as T[])] };
 }
 
 function parsePrice(params: URLSearchParams, name: string): ParseResult<number | undefined> {
-  const raw = params.get(name)?.replace(/[.\s]/g, "");
+  const raw = params.get(name)?.replace(/[.,\s]/g, "");
   if (!raw) return { ok: true, data: undefined };
   const value = Number(raw);
   if (!Number.isInteger(value) || value < 0) {
-    return { ok: false, error: `${name} phải là số nguyên không âm` };
+    return { ok: false, error: (t) => t.query.notAmount(name) };
   }
   return { ok: true, data: value };
 }
@@ -258,18 +259,18 @@ export function parseListCardsQuery(params: URLSearchParams): ParseResult<ListCa
   if (!maxPrice.ok) return maxPrice;
 
   const sortParam = params.get(CATALOG_PARAMS.sort) ?? "featured";
-  if (!isSortOption(sortParam)) return { ok: false, error: `sort không hợp lệ: ${sortParam}` };
+  if (!isSortOption(sortParam)) return { ok: false, error: (t) => t.query.invalid(CATALOG_PARAMS.sort, sortParam) };
 
   const limitParam = params.get("limit");
   const limit = limitParam === null ? DEFAULT_LIMIT : Number(limitParam);
   if (!Number.isInteger(limit) || limit < 1 || limit > MAX_LIMIT) {
-    return { ok: false, error: `limit phải là số nguyên từ 1 đến ${MAX_LIMIT}` };
+    return { ok: false, error: (t) => t.query.range("limit", MAX_LIMIT) };
   }
 
   const pageParam = params.get(CATALOG_PARAMS.page);
   const page = pageParam === null ? 1 : Number(pageParam);
   if (!Number.isInteger(page) || page < 1) {
-    return { ok: false, error: `${CATALOG_PARAMS.page} phải là số nguyên từ 1` };
+    return { ok: false, error: (t) => t.query.fromOne(CATALOG_PARAMS.page) };
   }
 
   return {
@@ -305,10 +306,12 @@ export function toUrlSearchParams(
 }
 
 /** Một lựa chọn trong bộ lọc, kèm số sản phẩm có giá trị đó. */
+/** Một lựa chọn lọc. Tên hiện ra theo ngôn ngữ đang xem: components/catalog/facet-label.ts. */
 export interface FacetOptionDto {
   value: string;
-  label: string;
   count: number;
+  /** Chỉ có ở bộ lọc set: "SV08 · Surging Sparks". */
+  name?: string;
   /** Chỉ có ở bộ lọc set: set thuộc game nào (để chỉ hiện set của game đang lọc). */
   game?: GameCode | null;
 }

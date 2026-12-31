@@ -3,11 +3,11 @@ import "server-only";
 import { cache } from "react";
 
 import { SHIPPING_INSURANCE_RATE, SHIPPING_METHOD_LABELS, SHIPPING_METHODS } from "@/constants/checkout";
-import { ORDER_STATUS_LABELS, type OrderSortOption, type OrderStatus } from "@/constants/orders";
+import type { OrderSortOption, OrderStatus } from "@/constants/orders";
 import { ROUTES } from "@/constants/routes";
-import { SITE } from "@/constants/site";
+import type { ErrorText } from "@/i18n/types";
 import { getCurrentProfile, isStaffRole, requireStaff } from "@/lib/auth/session";
-import { formatVnd } from "@/lib/format";
+import { CONFIRMED_NOTE, handedOverNote } from "@/lib/auto-notes";
 import { toCardSummaryDto } from "@/models/dto/card.dto";
 import {
   MAX_ORDER_LINE_QUANTITY,
@@ -45,7 +45,7 @@ const ensureStaff = cache((nextPath: string) => requireStaff(nextPath));
 const currentProfile = cache(getCurrentProfile);
 
 /**
- * Kết quả thao tác ghi. Lỗi nghiệp vụ trả về câu tiếng Việt cho người dùng, kèm loại lỗi để controller chọn mã HTTP:
+ * Kết quả thao tác ghi. Lỗi nghiệp vụ trả về câu cho người dùng (chưa chọn ngôn ngữ, xem ErrorText), kèm loại lỗi để controller chọn mã HTTP:
  * invalid = dữ liệu gửi lên sai (400), conflict = trạng thái hiện tại không cho phép (409), not-found = không có đơn (404).
  * Lỗi hệ thống (mất kết nối, thiếu cấu hình...) thì ném ra.
  */
@@ -54,7 +54,7 @@ export type OrderActionResult<T> =
   | {
       ok: false;
       reason: "invalid" | "conflict" | "not-found" | "too-many";
-      error: string;
+      error: ErrorText;
       /** Chỉ khi đặt đơn mà giá đã đổi: giá hiện tại theo listingId, để giỏ hàng cập nhật rồi khách đặt lại. */
       currentPrices?: Record<string, number>;
     };
@@ -116,40 +116,40 @@ function mergeLines(lines: PlaceOrderDto["lines"]): PlaceOrderDto["lines"] {
 }
 
 /** Tên để nhắc trong câu báo lỗi. */
-function productLabel(listing: OrderListing | undefined): string {
-  return listing?.productName ? `"${listing.productName}"` : "Một sản phẩm trong giỏ";
+function productLabel(listing: OrderListing | undefined): ErrorText {
+  const name = listing?.productName;
+  return ({ order }) => (name ? order.product(name) : order.someProduct);
 }
 
 /** Kiểm tra từng dòng với listing hiện tại: còn bán, đủ hàng, giá còn như khách thấy. */
 function checkLines(
   lines: PlaceOrderDto["lines"],
   listings: Map<string, OrderListing>,
-): { reason: "invalid" | "conflict"; error: string; currentPrices?: Record<string, number> } | null {
+): { reason: "invalid" | "conflict"; error: ErrorText; currentPrices?: Record<string, number> } | null {
   const tooMany = lines.find((line) => line.quantity > MAX_ORDER_LINE_QUANTITY);
   if (tooMany) {
-    return {
-      reason: "invalid",
-      error: `${productLabel(listings.get(tooMany.listingId))}: mỗi sản phẩm đặt tối đa ${MAX_ORDER_LINE_QUANTITY}.`,
-    };
+    const name = productLabel(listings.get(tooMany.listingId));
+    return { reason: "invalid", error: (t) => t.order.maxEach(name(t), MAX_ORDER_LINE_QUANTITY) };
   }
 
-  const problems: string[] = [];
-  const priceChanges: string[] = [];
+  const problems: ErrorText[] = [];
+  const priceChanges: ErrorText[] = [];
   for (const line of lines) {
     const listing = listings.get(line.listingId);
     const name = productLabel(listing);
     if (!listing || !listing.onSale) {
-      problems.push(`${name} đã ngừng bán, hãy xóa khỏi giỏ.`);
+      problems.push((t) => t.order.offSale(name(t)));
     } else if (listing.availableQuantity === 0) {
-      problems.push(`${name} vừa hết hàng, hãy xóa khỏi giỏ.`);
+      problems.push((t) => t.order.soldOut(name(t)));
     } else if (listing.availableQuantity < line.quantity) {
-      problems.push(`${name} chỉ còn ${listing.availableQuantity}, hãy giảm số lượng trong giỏ.`);
+      problems.push((t) => t.order.onlyLeft(name(t), listing.availableQuantity));
     } else if (line.priceVnd !== null && line.priceVnd !== listing.priceVnd) {
-      priceChanges.push(`${name} nay là ${formatVnd(listing.priceVnd)} (giỏ hàng ghi ${formatVnd(line.priceVnd)})`);
+      const before = line.priceVnd;
+      priceChanges.push((t) => t.order.priceNow(name(t), t.format.vnd(listing.priceVnd), t.format.vnd(before)));
     }
   }
 
-  if (problems.length > 0) return { reason: "conflict", error: `${problems.join(" ")} Rồi đặt lại.` };
+  if (problems.length > 0) return { reason: "conflict", error: (t) => [...problems.map((problem) => problem(t)), t.order.thenOrderAgain].join(" ") };
   if (priceChanges.length > 0) {
     // Mọi dòng tới đây đều có listing đang bán (nếu không đã trả lỗi ở trên).
     const currentPrices = Object.fromEntries(
@@ -160,9 +160,7 @@ function checkLines(
     );
     return {
       reason: "conflict",
-      error:
-        `Giá vừa thay đổi: ${priceChanges.join("; ")}. ` +
-        "Giỏ hàng đã cập nhật giá mới, kiểm tra lại tổng tiền rồi bấm Đặt hàng.",
+      error: (t) => t.order.pricesChanged(priceChanges.map((change) => change(t)).join("; ")),
       currentPrices,
     };
   }
@@ -173,53 +171,38 @@ function checkLines(
 function placeOrderFailure(
   error: OrderWriteError,
   listings: Map<string, OrderListing>,
-): { reason: "invalid" | "conflict" | "too-many"; error: string } {
+): { reason: "invalid" | "conflict" | "too-many"; error: ErrorText } {
   const name = productLabel(error.listingId ? listings.get(error.listingId) : undefined);
   switch (error.code) {
     case "EMPTY_CART":
-      return { reason: "invalid", error: "Giỏ hàng đang trống." };
+      return { reason: "invalid", error: (t) => t.order.emptyCart };
     case "INVALID_QUANTITY":
-      return { reason: "invalid", error: `${name}: số lượng mỗi sản phẩm từ 1 đến ${MAX_ORDER_LINE_QUANTITY}.` };
+      return { reason: "invalid", error: (t) => t.order.quantityOf(name(t), MAX_ORDER_LINE_QUANTITY) };
     case "LISTING_UNAVAILABLE":
-      return { reason: "conflict", error: `${name} vừa ngừng bán. Xóa khỏi giỏ rồi đặt lại.` };
+      return { reason: "conflict", error: (t) => t.order.justOffSale(name(t)) };
     case "OUT_OF_STOCK":
-      return {
-        reason: "conflict",
-        error: `${name} vừa có người đặt trước, không còn đủ hàng. Giảm số lượng hoặc xóa khỏi giỏ rồi đặt lại.`,
-      };
+      return { reason: "conflict", error: (t) => t.order.justSoldOut(name(t)) };
     case "PRICE_CHANGED":
-      return {
-        reason: "conflict",
-        error: "Giá sản phẩm vừa thay đổi trong lúc bạn đặt. Xem lại giỏ hàng rồi đặt lại.",
-      };
+      return { reason: "conflict", error: (t) => t.order.justRepriced };
     case "TOO_MANY_ORDERS_TODAY":
-      return {
-        reason: "conflict",
-        error: "Hôm nay shop đã nhận đủ số đơn tối đa. Bạn đặt lại vào ngày mai, hoặc gọi hotline để được hỗ trợ.",
-      };
+      return { reason: "conflict", error: (t) => t.order.fullToday };
     case "RATE_LIMITED":
-      return {
-        reason: "too-many",
-        error: `Có quá nhiều đơn đặt từ mạng của bạn. Thử lại sau, hoặc gọi hotline ${SITE.hotline} để shop đặt giúp.`,
-      };
+      return { reason: "too-many", error: (t) => t.order.rateLimited };
     case "TOO_MANY_PENDING":
-      return {
-        reason: "too-many",
-        error: `Số điện thoại này đang có 3 đơn chờ xác nhận. Đợi shop xác nhận rồi đặt tiếp, hoặc gọi hotline ${SITE.hotline}.`,
-      };
+      return { reason: "too-many", error: (t) => t.order.tooManyPending };
     default:
       // Mã lỗi của các hàm khác: không thể xảy ra khi đặt đơn.
       throw error;
   }
 }
 
-/** Ghi chú cho mốc lịch sử đơn (khách thấy ở trang tra cứu), theo quy ước của shop. */
+/** Ghi chú cho mốc lịch sử đơn (khách thấy ở trang tra cứu). Lưu bằng tiếng Việt, lúc hiện mới dịch: lib/auto-notes.ts. */
 function eventNote(order: Order, change: OrderStatusChangeDto): string | null {
   switch (change.status) {
     case "packing":
-      return "Shop đã xác nhận đơn.";
+      return CONFIRMED_NOTE;
     case "shipping":
-      return `Đã giao cho ${SHIPPING_METHOD_LABELS[order.shippingMethod]}, mã vận đơn ${change.trackingNumber}.`;
+      return handedOverNote(SHIPPING_METHOD_LABELS[order.shippingMethod], change.trackingNumber ?? "");
     case "cancelled":
     case "returned":
       return change.reason ?? null;
@@ -313,7 +296,7 @@ export const orderService = {
     { userId, client }: { userId: string | null; client: string | null },
   ): Promise<OrderActionResult<{ code: string }>> {
     const lines = mergeLines(input.lines);
-    if (lines.length === 0) return { ok: false, reason: "invalid", error: "Giỏ hàng đang trống." };
+    if (lines.length === 0) return { ok: false, reason: "invalid", error: (t) => t.order.emptyCart };
 
     const found = await orderRepository.findListings(lines.map((line) => line.listingId));
     const listings = new Map(found.map((listing) => [listing.listingId, listing]));
@@ -355,15 +338,13 @@ export const orderService = {
    */
   async changeStatus(code: string, change: OrderStatusChangeDto): Promise<OrderActionResult<{ stockChanged: boolean }>> {
     const order = await orderRepository.findByCode(code);
-    if (!order) return { ok: false, reason: "not-found", error: `Không tìm thấy đơn ${code}.` };
+    if (!order) return { ok: false, reason: "not-found", error: (t) => t.order.notFound(code) };
 
     if (!NEXT_STATUSES[order.status].includes(change.status)) {
       return {
         ok: false,
         reason: "conflict",
-        error:
-          `Đơn đang "${ORDER_STATUS_LABELS[order.status]}", không chuyển sang "${ORDER_STATUS_LABELS[change.status]}" được. ` +
-          "Tải lại trang để xem trạng thái mới nhất.",
+        error: (t) => t.order.cannotMove(t.orderStatuses[order.status], t.orderStatuses[change.status]),
       };
     }
 
@@ -373,15 +354,11 @@ export const orderService = {
       if (!(error instanceof OrderWriteError)) throw error;
       switch (error.code) {
         case "ORDER_NOT_FOUND":
-          return { ok: false, reason: "not-found", error: `Không tìm thấy đơn ${code}.` };
+          return { ok: false, reason: "not-found", error: (t) => t.order.notFound(code) };
         case "INVALID_TRANSITION":
-          return {
-            ok: false,
-            reason: "conflict",
-            error: "Đơn vừa được cập nhật ở nơi khác. Tải lại trang để xem trạng thái mới nhất.",
-          };
+          return { ok: false, reason: "conflict", error: (t) => t.order.changedElsewhere };
         case "TRACKING_REQUIRED":
-          return { ok: false, reason: "invalid", error: "Nhập mã vận đơn trước khi chuyển sang đang giao." };
+          return { ok: false, reason: "invalid", error: (t) => t.order.trackingMissing };
         default:
           throw error;
       }
@@ -399,15 +376,12 @@ export const orderService = {
       if (!(error instanceof OrderWriteError)) throw error;
       switch (error.code) {
         case "ORDER_NOT_FOUND":
-          return { ok: false, reason: "not-found", error: `Không tìm thấy đơn ${code}.` };
+          return { ok: false, reason: "not-found", error: (t) => t.order.notFound(code) };
         case "INVALID_PAYMENT_CHANGE":
           return {
             ok: false,
             reason: "conflict",
-            error:
-              status === "paid"
-                ? "Chỉ ghi nhận đã nhận tiền cho đơn chưa thanh toán, không phải COD và chưa hủy / hoàn. Tải lại trang để xem trạng thái mới nhất."
-                : "Chỉ ghi nhận hoàn tiền cho đơn đã thanh toán và đã hủy / hoàn. Tải lại trang để xem trạng thái mới nhất.",
+            error: (t) => (status === "paid" ? t.order.cannotMarkPaid : t.order.cannotMarkRefunded),
           };
         default:
           throw error;

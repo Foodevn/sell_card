@@ -2,7 +2,7 @@
 
 import { useState, type KeyboardEvent, type PointerEvent } from "react";
 
-import { formatMonthShort, formatVnd } from "@/lib/format";
+import { useMessages } from "#i18n";
 import type { PricePoint } from "@/models/card.model";
 
 // Biểu đồ lịch sử giá: một chuỗi nên không cần chú thích (tiêu đề đã gọi tên).
@@ -19,16 +19,12 @@ function niceStep(range: number): number {
   return (unit <= 1 ? 1 : unit <= 2 ? 2 : unit <= 5 ? 5 : 10) * power;
 }
 
-function axisLabel(value: number, inMillions: boolean): string {
-  if (inMillions) return `${(value / 1_000_000).toLocaleString("vi-VN", { maximumFractionDigits: 1 })} tr`;
-  return `${(value / 1_000).toLocaleString("vi-VN", { maximumFractionDigits: 0 })}k`;
-}
-
 export function PriceHistoryChart({ points }: { points: PricePoint[] }) {
+  const t = useMessages();
   const [active, setActive] = useState<number | null>(null);
 
   if (points.length < 2) {
-    return <p className="px-4 py-10 text-center text-mute sm:px-6">Chưa đủ dữ liệu giá cho sản phẩm này.</p>;
+    return <p className="px-4 py-10 text-center text-mute sm:px-6">{t.card.notEnoughPrices}</p>;
   }
 
   const prices = points.map((point) => point.priceVnd);
@@ -47,10 +43,13 @@ export function PriceHistoryChart({ points }: { points: PricePoint[] }) {
   const first = points[0];
   const last = points[points.length - 1];
   const change = Math.round(((last.priceVnd - first.priceVnd) / first.priceVnd) * 100);
+  const since = t.format.monthShort(first.month);
   const summary =
     change === 0
-      ? `Giá đi ngang từ ${formatMonthShort(first.month)} đến nay.`
-      : `Giá ${change > 0 ? "tăng" : "giảm"} ${Math.abs(change)}% từ ${formatMonthShort(first.month)} đến nay.`;
+      ? t.card.priceFlat(since)
+      : change > 0
+        ? t.card.priceUp(change, since)
+        : t.card.priceDown(Math.abs(change), since);
 
   function nearestIndex(event: PointerEvent<HTMLDivElement>) {
     const rect = event.currentTarget.getBoundingClientRect();
@@ -83,7 +82,7 @@ export function PriceHistoryChart({ points }: { points: PricePoint[] }) {
               className="tabular absolute right-2 -translate-y-1/2 font-mono text-[11px] text-mute"
               style={{ top: `${y(tick)}%` }}
             >
-              {axisLabel(tick, inMillions)}
+              {t.format.axisPrice(tick, inMillions)}
             </span>
           ))}
         </div>
@@ -92,7 +91,7 @@ export function PriceHistoryChart({ points }: { points: PricePoint[] }) {
         <div
           tabIndex={0}
           role="group"
-          aria-label="Biểu đồ lịch sử giá. Dùng phím mũi tên trái phải để xem từng tháng."
+          aria-label={t.card.chart}
           onPointerMove={(event) => setActive(nearestIndex(event))}
           onPointerLeave={() => setActive(null)}
           onFocus={() => setActive((current) => current ?? points.length - 1)}
@@ -156,13 +155,13 @@ export function PriceHistoryChart({ points }: { points: PricePoint[] }) {
               className="tabular absolute -translate-x-full -translate-y-[160%] pr-1 text-sm font-semibold whitespace-nowrap"
               style={{ left: `${x(points.length - 1)}%`, top: `${y(last.priceVnd)}%` }}
             >
-              {formatVnd(last.priceVnd)}
+              {t.format.vnd(last.priceVnd)}
             </span>
           )}
 
           {/* Tooltip: giá trước, tháng sau */}
           <div aria-live="polite" className="sr-only">
-            {shown !== null && `${formatMonthShort(points[shown].month)}: ${formatVnd(points[shown].priceVnd)}`}
+            {shown !== null && `${t.format.monthShort(points[shown].month)}: ${t.format.vnd(points[shown].priceVnd)}`}
           </div>
           {shown !== null && (
             <div
@@ -174,10 +173,8 @@ export function PriceHistoryChart({ points }: { points: PricePoint[] }) {
                   : { left: `calc(${x(shown)}% + 10px)` }
               }
             >
-              <span className="tabular text-sm font-bold whitespace-nowrap">{formatVnd(points[shown].priceVnd)}</span>
-              <span className="font-mono text-[11px] text-mute">
-                Tháng {Number(points[shown].month.slice(5))}/{points[shown].month.slice(0, 4)}
-              </span>
+              <span className="tabular text-sm font-bold whitespace-nowrap">{t.format.vnd(points[shown].priceVnd)}</span>
+              <span className="font-mono text-[11px] text-mute">{t.format.monthLong(points[shown].month)}</span>
             </div>
           )}
         </div>
@@ -191,7 +188,7 @@ export function PriceHistoryChart({ points }: { points: PricePoint[] }) {
               className="absolute top-1.5 -translate-x-1/2 font-mono text-[11px] text-mute"
               style={{ left: `${x(index)}%` }}
             >
-              {formatMonthShort(point.month)}
+              {t.format.monthShort(point.month)}
             </span>
           ))}
         </div>
@@ -199,23 +196,21 @@ export function PriceHistoryChart({ points }: { points: PricePoint[] }) {
 
       <details className="group text-sm">
         <summary className="inline-flex min-h-11 items-center font-mono text-sm underline underline-offset-2">
-          Xem dạng bảng
+          {t.card.viewAsTable}
         </summary>
         <table className="tabular mt-2 w-full max-w-sm border-collapse text-left">
-          <caption className="sr-only">Giá theo tháng</caption>
+          <caption className="sr-only">{t.card.priceByMonth}</caption>
           <thead>
             <tr className="border-b border-ink font-mono text-xs text-mute">
-              <th scope="col" className="py-1.5 font-normal">Tháng</th>
-              <th scope="col" className="py-1.5 text-right font-normal">Giá</th>
+              <th scope="col" className="py-1.5 font-normal">{t.card.month}</th>
+              <th scope="col" className="py-1.5 text-right font-normal">{t.card.price}</th>
             </tr>
           </thead>
           <tbody>
             {points.map((point) => (
               <tr key={point.month} className="border-b border-rule">
-                <td className="py-1.5">
-                  {Number(point.month.slice(5))}/{point.month.slice(0, 4)}
-                </td>
-                <td className="py-1.5 text-right">{formatVnd(point.priceVnd)}</td>
+                <td className="py-1.5">{t.format.monthYear(point.month)}</td>
+                <td className="py-1.5 text-right">{t.format.vnd(point.priceVnd)}</td>
               </tr>
             ))}
           </tbody>

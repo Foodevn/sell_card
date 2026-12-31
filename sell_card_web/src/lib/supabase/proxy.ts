@@ -3,7 +3,7 @@
 // rồi ghi vào cả request (để trang đang render đọc được) lẫn response (để trình duyệt lưu lại).
 
 import { createServerClient } from "@supabase/ssr";
-import { NextResponse, type NextRequest } from "next/server";
+import type { NextRequest, NextResponse } from "next/server";
 
 import {
   getSupabaseConfig,
@@ -11,8 +11,8 @@ import {
   SUPABASE_COOKIE_OPTIONS,
 } from "./config";
 
-export async function updateSession(request: NextRequest) {
-  let response = NextResponse.next({ request });
+export async function updateSession(request: NextRequest, respond: () => NextResponse) {
+  let response = respond();
 
   const supabase = createServerClient(getSupabaseServerUrl(), getSupabaseConfig().publishableKey, {
     cookieOptions: SUPABASE_COOKIE_OPTIONS,
@@ -22,7 +22,7 @@ export async function updateSession(request: NextRequest) {
       },
       setAll(cookiesToSet, headers) {
         for (const { name, value } of cookiesToSet) request.cookies.set(name, value);
-        response = NextResponse.next({ request });
+        response = respond();
         for (const { name, value, options } of cookiesToSet) response.cookies.set(name, value, options);
         // Cache-Control: no-store... để CDN không cache response chứa token của người này cho người khác.
         for (const [key, value] of Object.entries(headers)) response.headers.set(key, value);

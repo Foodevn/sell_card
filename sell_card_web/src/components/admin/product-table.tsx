@@ -1,12 +1,12 @@
 import Link from "next/link";
 
+import { useAdminMessages } from "#i18n";
 import { CardArt } from "@/components/card/card-art";
 import { Badge } from "@/components/ui/badge";
 import { LOW_STOCK_THRESHOLD } from "@/constants/admin-products";
-import { PRODUCT_TYPE_LABELS } from "@/constants/products";
 import { ROUTES } from "@/constants/routes";
-import { cardSpecLine } from "@/lib/card";
-import { cx, formatVnd } from "@/lib/format";
+import { cardSpecLine, typeName } from "@/lib/card";
+import { cx } from "@/lib/format";
 import type { AdminProductDto } from "@/models/dto/product.dto";
 
 // Bảng sản phẩm: mỗi tình trạng một dòng nhỏ (giá, còn bán được, đang giữ). Điện thoại cuộn ngang trong khung.
@@ -15,23 +15,25 @@ const th = "px-4 py-3 text-left font-normal whitespace-nowrap first:sm:pl-6 last
 const td = "px-4 py-3 align-top first:sm:pl-6 last:sm:pr-6";
 
 export function ProductTable({ products }: { products: AdminProductDto[] }) {
+  const t = useAdminMessages();
+  const text = t.admin.products;
   return (
     <div className="overflow-x-auto">
       <table className="w-full min-w-[48rem] border-collapse text-sm">
-        <caption className="sr-only">Danh sách sản phẩm</caption>
+        <caption className="sr-only">{text.list}</caption>
         <thead>
           <tr className="border-b border-rule font-mono text-xs text-mute">
             <th scope="col" className={th}>
-              Sản phẩm
+              {text.title}
             </th>
             <th scope="col" className={th}>
-              Loại
+              {text.type}
             </th>
             <th scope="col" className={th}>
-              Giá và tồn kho
+              {text.priceAndStock}
             </th>
             <th scope="col" className={th}>
-              Trạng thái
+              {t.admin.status}
             </th>
           </tr>
         </thead>
@@ -48,7 +50,7 @@ export function ProductTable({ products }: { products: AdminProductDto[] }) {
                       {product.name}
                     </Link>
                     <p className="font-mono text-xs text-mute">
-                      {cardSpecLine(product)}
+                      {cardSpecLine(product, t)}
                       {product.grade && ` · ${product.grade.company} ${product.grade.score}`}
                     </p>
                   </div>
@@ -56,25 +58,25 @@ export function ProductTable({ products }: { products: AdminProductDto[] }) {
               </td>
               <td className={`${td} whitespace-nowrap`}>
                 {product.productType === "single" || product.productType === "graded"
-                  ? PRODUCT_TYPE_LABELS[product.productType]
-                  : product.typeName}
+                  ? t.productTypes[product.productType]
+                  : typeName(product.typeCode, product.typeName, t)}
               </td>
               <td className={td}>
                 <ul className="tabular grid gap-1 font-mono text-xs">
                   {product.listings.map((listing) => (
                     <li key={listing.id} className={cx("flex gap-3 whitespace-nowrap", !listing.isActive && "text-mute line-through")}>
                       {listing.condition && <span className="w-8 font-semibold">{listing.condition}</span>}
-                      <span className="w-28 text-right">{formatVnd(listing.priceVnd)}</span>
+                      <span className="w-28 text-right">{t.format.vnd(listing.priceVnd)}</span>
                       <span className={cx(listing.available <= 0 && "text-sold", listing.available <= LOW_STOCK_THRESHOLD && "font-semibold")}>
-                        {listing.available <= 0 ? "Hết hàng" : `Còn ${listing.available}`}
+                        {listing.available <= 0 ? t.stock.out : text.left(listing.available)}
                       </span>
-                      {listing.reserved > 0 && <span className="text-mute">giữ {listing.reserved}</span>}
+                      {listing.reserved > 0 && <span className="text-mute">{text.reserved(listing.reserved)}</span>}
                     </li>
                   ))}
                 </ul>
               </td>
               <td className={td}>
-                <Badge tone={product.isActive ? "success" : "neutral"}>{product.isActive ? "Đang bán" : "Đang ẩn"}</Badge>
+                <Badge tone={product.isActive ? "success" : "neutral"}>{product.isActive ? text.states.active : text.states.hidden}</Badge>
               </td>
             </tr>
           ))}

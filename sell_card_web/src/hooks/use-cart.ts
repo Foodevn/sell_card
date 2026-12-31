@@ -11,14 +11,13 @@ export interface CartLine {
   listingId: string;
   cardId: string;
   name: string;
-  /** Ví dụ "SV08 · 238/191 · EN". */
-  spec: string;
   condition: CardCondition | null;
   /** Ví dụ "PSA 10" với thẻ đã chấm điểm. */
   gradeLabel: string | null;
   preorderReleaseDate: string | null;
   priceVnd: number;
   quantity: number;
+  /** Thông tin để vẽ ảnh và ghi dòng thông số (lib/card.ts, cardSpecLine). */
   art: CardArtSource;
 }
 

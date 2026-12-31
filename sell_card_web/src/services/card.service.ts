@@ -1,15 +1,8 @@
 import "server-only";
 
-import { CARD_CONDITION_LABELS, CARD_CONDITIONS } from "@/constants/card-conditions";
-import { GAME_CODES, GAME_LABELS } from "@/constants/games";
-import {
-  CARD_LANGUAGE_LABELS,
-  CARD_LANGUAGES,
-  PRODUCT_TYPE_LABELS,
-  PRODUCT_TYPES,
-  isHighRarity,
-  type ProductType,
-} from "@/constants/products";
+import { CARD_CONDITIONS } from "@/constants/card-conditions";
+import { GAME_CODES } from "@/constants/games";
+import { CARD_LANGUAGES, PRODUCT_TYPES, isHighRarity, type ProductType } from "@/constants/products";
 import type { Card } from "@/models/card.model";
 import {
   setKeyOf,
@@ -48,12 +41,10 @@ function countBy<T extends string>(
   cards: Card[],
   values: readonly T[],
   pick: (card: Card) => T | T[] | null,
-  label: (value: T) => string,
 ): FacetOptionDto[] {
   return values
     .map((value) => ({
       value,
-      label: label(value),
       count: cards.filter((card) => {
         const picked = pick(card);
         return Array.isArray(picked) ? picked.includes(value) : picked === value;
@@ -181,36 +172,28 @@ export const cardService = {
     const cards = await cardRepository.findAll();
 
     // Set chỉ tính theo thẻ có số thứ tự (không tính hàng seal, phụ kiện); xếp theo thứ tự game.
-    const sets = [
-      ...new Map(cards.filter((c) => c.number && c.game).map((c) => [setKeyOf(c), { code: c.setCode, name: c.setName, game: c.game! }])),
-    ].sort(([, a], [, b]) => GAME_CODES.indexOf(a.game) - GAME_CODES.indexOf(b.game));
+    const sets = new Map(
+      cards
+        .filter((c) => c.number && c.game)
+        .map((c) => [setKeyOf(c), { code: c.setCode, name: c.setName, game: c.game! }] as const)
+        .sort(([, a], [, b]) => GAME_CODES.indexOf(a.game) - GAME_CODES.indexOf(b.game)),
+    );
     const rarities = [
       ...new Set(cards.filter((c) => c.productType !== "accessory").map((c) => c.rarity)),
     ];
 
     return {
-      types: countBy(cards, PRODUCT_TYPES, (c) => c.productType, (v) => PRODUCT_TYPE_LABELS[v]),
-      games: countBy(cards, GAME_CODES, (c) => c.game, (v) => GAME_LABELS[v]),
-      sets: countBy(
-        cards,
-        sets.map(([key]) => key),
-        setKeyOf,
-        (key) => {
-          const set = sets.find(([item]) => item === key)?.[1];
-          return set ? `${set.code} · ${set.name}` : key;
-        },
-      ).map((option) => ({
-        ...option,
-        game: sets.find(([key]) => key === option.value)?.[1].game ?? null,
-      })),
-      conditions: countBy(
-        cards,
-        CARD_CONDITIONS,
-        (c) => c.listings.filter((l) => l.stock > 0 && l.condition).map((l) => l.condition!),
-        (v) => `${v} · ${CARD_CONDITION_LABELS[v]}`,
+      types: countBy(cards, PRODUCT_TYPES, (c) => c.productType),
+      games: countBy(cards, GAME_CODES, (c) => c.game),
+      sets: countBy(cards, [...sets.keys()], setKeyOf).map((option) => {
+        const set = sets.get(option.value)!;
+        return { ...option, name: `${set.code} · ${set.name}`, game: set.game };
+      }),
+      conditions: countBy(cards, CARD_CONDITIONS, (c) =>
+        c.listings.filter((l) => l.stock > 0 && l.condition).map((l) => l.condition!),
       ),
-      rarities: countBy(cards, rarities, (c) => c.rarity, (v) => v),
-      languages: countBy(cards, CARD_LANGUAGES, (c) => c.language, (v) => CARD_LANGUAGE_LABELS[v]),
+      rarities: countBy(cards, rarities, (c) => c.rarity),
+      languages: countBy(cards, CARD_LANGUAGES, (c) => c.language),
     };
   },
 };

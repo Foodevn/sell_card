@@ -3,13 +3,6 @@
 export const SORT_OPTIONS = ["featured", "newest", "price-asc", "price-desc"] as const;
 export type SortOption = (typeof SORT_OPTIONS)[number];
 
-export const SORT_LABELS: Record<SortOption, string> = {
-  featured: "Nổi bật",
-  newest: "Mới về",
-  "price-asc": "Giá thấp đến cao",
-  "price-desc": "Giá cao đến thấp",
-};
-
 export function isSortOption(value: string): value is SortOption {
   return (SORT_OPTIONS as readonly string[]).includes(value);
 }

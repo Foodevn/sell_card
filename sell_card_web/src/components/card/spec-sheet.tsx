@@ -1,36 +1,37 @@
 import type { ReactNode } from "react";
 
+import { useMessages } from "#i18n";
 import { GameDot } from "@/components/ui/game-dot";
 import { GAME_LABELS } from "@/constants/games";
-import { CARD_FINISH_LABELS, CARD_LANGUAGE_LABELS, PRODUCT_TYPE_LABELS } from "@/constants/products";
 import type { CardSummaryDto } from "@/models/dto/card.dto";
 
 // Bảng thông số kiểu phiếu kỹ thuật: nhãn bên trái (sans), giá trị bên phải (mono).
 export function SpecSheet({ card }: { card: CardSummaryDto }) {
+  const t = useMessages();
   const isCard = card.productType === "single" || card.productType === "graded";
 
   const rows: Array<[string, ReactNode]> = [
     [
-      "Game",
+      t.catalog.game,
       <span key="game" className="inline-flex items-center gap-2">
         <GameDot game={card.game} />
-        {card.game ? GAME_LABELS[card.game] : "Dùng chung mọi game"}
+        {card.game ? GAME_LABELS[card.game] : t.card.allGames}
       </span>,
     ],
-    ["Loại", PRODUCT_TYPE_LABELS[card.productType]],
+    [t.card.type, t.productTypes[card.productType]],
   ];
 
-  if (card.productType !== "accessory") rows.push(["Set", `${card.setCode} · ${card.setName}`]);
+  if (card.productType !== "accessory") rows.push([t.catalog.set, `${card.setCode} · ${card.setName}`]);
   if (isCard) {
-    rows.push(["Số thứ tự", card.number], ["Độ hiếm", card.rarity], ["Bản in", CARD_FINISH_LABELS[card.finish]]);
-    if (card.firstEdition) rows.push(["Phiên bản", "1st Edition"]);
+    rows.push([t.card.number, card.number], [t.card.rarity, card.rarity], [t.card.finish, t.cardFinishes[card.finish]]);
+    if (card.firstEdition) rows.push([t.card.edition, "1st Edition"]);
   }
-  if (card.productType !== "accessory") rows.push(["Ngôn ngữ", `${card.language} · ${CARD_LANGUAGE_LABELS[card.language]}`]);
+  if (card.productType !== "accessory") rows.push([t.card.language, `${card.language} · ${t.cardLanguages[card.language]}`]);
   if (card.grade) {
     rows.push(
-      ["Hãng chấm", card.grade.company],
-      ["Điểm", card.grade.score],
-      ["Số chứng nhận", `#${card.grade.certNumber}`],
+      [t.card.grader, card.grade.company],
+      [t.card.grade, card.grade.score],
+      [t.card.certificate, `#${card.grade.certNumber}`],
     );
   }
 

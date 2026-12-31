@@ -1,35 +1,34 @@
 import Link from "next/link";
 
+import { useMessages } from "#i18n";
 import { CardArt } from "@/components/card/card-art";
 import { CATALOG_PARAMS } from "@/constants/catalog";
-import { PRODUCT_TYPE_LABELS, type ProductType } from "@/constants/products";
+import type { ProductType } from "@/constants/products";
 import { ROUTES } from "@/constants/routes";
-import { formatVnd } from "@/lib/format";
 import type { CardDetailDto, FacetOptionDto } from "@/models/dto/card.dto";
 
 // Trang chủ dùng Tech Grid mạnh nhất: tên các loại hàng bằng font pixel cỡ lớn (cũng là menu),
 // bên phải là thẻ nổi bật trong khung ngắm, dưới có "tem chấm điểm" ghi thông số.
 
-const WORDS: Array<{ type: ProductType; word: string; note: string }> = [
-  { type: "single", word: "SINGLES", note: "Từng lá chụp thật, ghi rõ tình trạng" },
-  { type: "sealed", word: "SEALED", note: "Booster box, ETB còn nguyên seal" },
-  { type: "graded", word: "GRADED", note: "PSA, BGS, CGC có số chứng nhận" },
-  { type: "accessory", word: "GEAR", note: "Sleeve, toploader, binder" },
+const WORDS: Array<{ type: ProductType; word: string }> = [
+  { type: "single", word: "SINGLES" },
+  { type: "sealed", word: "SEALED" },
+  { type: "graded", word: "GRADED" },
+  { type: "accessory", word: "GEAR" },
 ];
 
 export function HomeHero({ featured, typeCounts }: { featured: CardDetailDto | null; typeCounts: FacetOptionDto[] }) {
+  const t = useMessages();
+
   return (
     <section aria-labelledby="hero-title" className="grid border-b border-rule lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
       <div className="flex flex-col lg:border-r lg:border-rule">
         <div className="relative border-b border-rule px-4 pt-10 pb-6 sm:px-6 lg:pt-14">
           <span aria-hidden="true" className="tick absolute top-3 left-3" />
           <h1 id="hero-title" className="max-w-[22ch] text-[1.75rem] leading-[1.2] font-bold text-balance sm:text-4xl">
-            Thẻ bài sưu tầm, chụp thật từng lá.
+            {t.home.heroTitle}
           </h1>
-          <p className="mt-3 max-w-[52ch] text-mute">
-            Pokémon, One Piece, Yu-Gi-Oh! và Magic. Mỗi tình trạng thẻ có giá riêng, hàng được đóng gói chống cong trước
-            khi giao.
-          </p>
+          <p className="mt-3 max-w-[52ch] text-mute">{t.home.heroText}</p>
         </div>
 
         {/* Trên điện thoại: thẻ nổi bật lên trước danh mục */}
@@ -40,8 +39,8 @@ export function HomeHero({ featured, typeCounts }: { featured: CardDetailDto | n
         )}
 
         {/* Cỡ chữ tính theo bề rộng nav (cqi), chừa chỗ cho cột nhãn bên phải: ~13.5rem khi dòng mô tả ẩn, ~19rem khi hiện */}
-        <nav aria-label="Loại sản phẩm" className="@container flex flex-1 flex-col">
-          {WORDS.map(({ type, word, note }) => {
+        <nav aria-label={t.home.productTypes} className="@container flex flex-1 flex-col">
+          {WORDS.map(({ type, word }) => {
             const count = typeCounts.find((option) => option.value === type)?.count ?? 0;
             return (
               <Link
@@ -58,10 +57,10 @@ export function HomeHero({ featured, typeCounts }: { featured: CardDetailDto | n
                 <span className="flex max-w-[15rem] flex-col items-end text-right">
                   <span className="flex items-center gap-2 font-semibold">
                     <span aria-hidden="true" className="tick opacity-0 transition-opacity group-hover:opacity-100" />
-                    {PRODUCT_TYPE_LABELS[type]}
+                    {t.productTypes[type]}
                   </span>
-                  <span className="hidden text-sm opacity-75 sm:block">{note}</span>
-                  <span className="tabular font-mono text-xs opacity-75">{count} sản phẩm</span>
+                  <span className="hidden text-sm opacity-75 sm:block">{t.home.typeNotes[type]}</span>
+                  <span className="tabular font-mono text-xs opacity-75">{t.common.productCount(count)}</span>
                 </span>
               </Link>
             );
@@ -79,6 +78,7 @@ export function HomeHero({ featured, typeCounts }: { featured: CardDetailDto | n
 }
 
 function FeaturedSlab({ card }: { card: CardDetailDto }) {
+  const t = useMessages();
   const label = [card.grade && `${card.grade.company} ${card.grade.score}`, card.setCode, card.number, card.language]
     .filter(Boolean)
     .join(" · ");
@@ -99,12 +99,12 @@ function FeaturedSlab({ card }: { card: CardDetailDto }) {
 
       <div className="flex flex-wrap items-center justify-between gap-4 px-4 py-4 sm:px-6">
         <div className="min-w-0">
-          <p className="font-mono text-xs text-mute">Thẻ nổi bật tuần này</p>
+          <p className="font-mono text-xs text-mute">{t.home.featured}</p>
           <p className="truncate font-semibold">{card.name}</p>
-          <p className="tabular text-2xl font-bold">{formatVnd(card.priceVnd)}</p>
+          <p className="tabular text-2xl font-bold">{t.format.vnd(card.priceVnd)}</p>
         </div>
         <Link href={ROUTES.card(card.id)} className="btn-primary">
-          Xem chi tiết thẻ
+          {t.home.viewCard}
         </Link>
       </div>
     </div>

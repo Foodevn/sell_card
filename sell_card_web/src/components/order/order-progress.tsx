@@ -1,11 +1,14 @@
-import { ORDER_PROGRESS, ORDER_PROGRESS_LABELS, ORDER_STATUS_LABELS, type OrderStatus } from "@/constants/orders";
-import { cx, formatDateTime } from "@/lib/format";
+import { useMessages } from "#i18n";
+import { ORDER_PROGRESS, type OrderStatus } from "@/constants/orders";
+import { orderNote } from "@/lib/auto-notes";
+import { cx } from "@/lib/format";
 import type { OrderEventDto } from "@/models/dto/order.dto";
 
 // Thanh tiến trình đơn: Đã đặt -> Đang đóng gói -> Đang giao -> Đã giao, mỗi bước kèm thời điểm.
 // Đơn đã hủy / hoàn trả: hiện thêm dòng báo kèm lý do.
 
 export function OrderProgress({ status, events }: { status: OrderStatus; events: OrderEventDto[] }) {
+  const t = useMessages();
   const reached = new Map(events.map((event) => [event.status, event]));
   const ended = status === "cancelled" || status === "returned" ? reached.get(status) : undefined;
 
@@ -31,11 +34,11 @@ export function OrderProgress({ status, events }: { status: OrderStatus; events:
               </div>
               <div className="pr-2">
                 <p className={cx("text-xs leading-snug sm:text-sm", event ? "font-semibold" : "text-mute")}>
-                  {ORDER_PROGRESS_LABELS[step]}
-                  {current && <span className="sr-only"> (bước hiện tại)</span>}
-                  {!event && <span className="sr-only"> (chưa tới)</span>}
+                  {t.orderProgress[step]}
+                  {current && <span className="sr-only"> {t.order.currentStep}</span>}
+                  {!event && <span className="sr-only"> {t.order.futureStep}</span>}
                 </p>
-                {event && <p className="tabular font-mono text-[11px] text-mute sm:text-xs">{formatDateTime(event.at)}</p>}
+                {event && <p className="tabular font-mono text-[11px] text-mute sm:text-xs">{t.format.dateTime(event.at)}</p>}
               </div>
             </li>
           );
@@ -43,8 +46,8 @@ export function OrderProgress({ status, events }: { status: OrderStatus; events:
       </ol>
       {ended && (
         <p className="border-l-[3px] border-sold bg-cell px-3 py-2.5 text-sm">
-          <span className="font-semibold">{ORDER_STATUS_LABELS[ended.status]}</span> lúc {formatDateTime(ended.at)}
-          {ended.note && <>: {ended.note}</>}
+          <span className="font-semibold">{t.orderStatuses[ended.status]}</span> {t.order.at(t.format.dateTime(ended.at))}
+          {ended.note && <>: {orderNote(ended.note, t)}</>}
         </p>
       )}
     </div>

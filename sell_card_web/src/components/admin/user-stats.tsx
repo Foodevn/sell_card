@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import { useAdminMessages } from "#i18n";
 import { ROUTES } from "@/constants/routes";
 import { USER_PARAMS, type UserRole, type UserStatus } from "@/constants/users";
 import { cx } from "@/lib/format";
@@ -24,17 +25,19 @@ export function UserStats({
   role?: UserRole;
   status?: UserStatus;
 }) {
+  const { admin } = useAdminMessages();
+  const { roles, statuses } = admin.users;
   const tiles: Tile[] = [
-    { label: "Tất cả", count: stats.total },
-    { label: "Khách hàng", count: stats.byRole.customer, role: "customer" },
-    { label: "Nhân viên", count: stats.byRole.staff, role: "staff" },
-    { label: "Quản trị", count: stats.byRole.admin, role: "admin" },
-    { label: "Chưa xác minh", count: stats.byStatus.unverified, status: "unverified" },
-    { label: "Đã khóa", count: stats.byStatus.locked, status: "locked" },
+    { label: admin.all, count: stats.total },
+    { label: roles.customer, count: stats.byRole.customer, role: "customer" },
+    { label: roles.staff, count: stats.byRole.staff, role: "staff" },
+    { label: roles.admin, count: stats.byRole.admin, role: "admin" },
+    { label: statuses.unverified, count: stats.byStatus.unverified, status: "unverified" },
+    { label: statuses.locked, count: stats.byStatus.locked, status: "locked" },
   ];
 
   return (
-    <nav aria-label="Lọc nhanh" className="overflow-hidden border-b border-rule">
+    <nav aria-label={admin.users.quickFilter} className="overflow-hidden border-b border-rule">
       <ul className="-mr-px -mb-px grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6">
         {tiles.map((tile) => {
           const params = new URLSearchParams();

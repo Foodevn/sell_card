@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState, useTransition, type FormEvent } from "react";
 
+import { useAdminMessages } from "#i18n";
 import { FormNotice } from "@/components/ui/form-notice";
 import { useAdminProductActions } from "@/hooks/use-admin-product-actions";
 import type { CardSetOption } from "@/models/product.model";
@@ -13,6 +14,7 @@ const inputClass = "min-h-11 w-full border border-rule bg-cell px-3 text-base fo
 const labelClass = "flex flex-col gap-1.5 text-sm font-semibold";
 
 export function SetEditor({ set }: { set: CardSetOption }) {
+  const { admin } = useAdminMessages();
   const actions = useAdminProductActions();
   const router = useRouter();
   const [notice, setNotice] = useState<{ message: string; tone: "error" | "success" } | null>(null);
@@ -26,7 +28,7 @@ export function SetEditor({ set }: { set: CardSetOption }) {
     startTransition(async () => {
       const result = await actions.updateSet(set.id, { name: text("name"), releaseDate: text("releaseDate") || null });
       startTransition(() => {
-        setNotice(result.ok ? { message: "Đã lưu set.", tone: "success" } : { message: result.error, tone: "error" });
+        setNotice(result.ok ? { message: admin.product.setSaved, tone: "success" } : { message: result.error, tone: "error" });
         if (result.ok) router.refresh();
       });
     });
@@ -35,19 +37,16 @@ export function SetEditor({ set }: { set: CardSetOption }) {
   return (
     <section aria-labelledby="set-title" className="border-t border-rule px-4 py-5 sm:px-6">
       <h2 id="set-title" className="text-lg font-bold">
-        Set {set.code}
+        {admin.product.setTitle(set.code)}
       </h2>
-      <p className="mt-1 text-sm text-mute">
-        Áp dụng cho mọi sản phẩm trong set. Ngày phát hành sau hôm nay thì cả set hiện là đặt trước, kể cả trong các đơn đã
-        đặt.
-      </p>
+      <p className="mt-1 text-sm text-mute">{admin.product.setHint}</p>
       <form onSubmit={onSubmit} className="mt-4 grid gap-3 sm:grid-cols-[minmax(0,1fr)_12rem_auto] sm:items-end">
         <label className={labelClass}>
-          Tên set
+          {admin.product.setName}
           <input key={set.name} name="name" required maxLength={150} defaultValue={set.name} autoComplete="off" className={inputClass} />
         </label>
         <label className={labelClass}>
-          Ngày phát hành
+          {admin.product.releaseDate}
           <input
             key={set.releaseDate}
             name="releaseDate"
@@ -57,7 +56,7 @@ export function SetEditor({ set }: { set: CardSetOption }) {
           />
         </label>
         <button type="submit" disabled={pending} className="btn-secondary min-h-11 px-4">
-          Lưu set
+          {admin.product.saveSet}
         </button>
       </form>
       <div className="mt-3">

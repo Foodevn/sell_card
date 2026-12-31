@@ -3,19 +3,13 @@
 import Link from "next/link";
 import { useId, useState } from "react";
 
+import { useMessages } from "#i18n";
 import { ConditionMeter } from "@/components/ui/condition-meter";
 import { CARD_CONDITION_LABELS } from "@/constants/card-conditions";
 import { ROUTES } from "@/constants/routes";
 import { MAX_QUANTITY_PER_LINE, useCart } from "@/hooks/use-cart";
-import { cardSpecLine } from "@/lib/card";
-import { cx, formatDate, formatVnd } from "@/lib/format";
+import { cx } from "@/lib/format";
 import type { CardDetailDto, ListingDto, StockState } from "@/models/dto/card.dto";
-
-const STOCK_TEXT: Record<StockState, string> = {
-  in: "Còn hàng",
-  low: "Sắp hết",
-  out: "Hết hàng",
-};
 
 const STOCK_CLASS: Record<StockState, string> = {
   in: "text-stock",
@@ -34,6 +28,7 @@ function defaultListing(card: CardDetailDto): ListingDto | undefined {
 
 // Chọn tình trạng (mỗi tình trạng có giá và tồn kho riêng) rồi thêm vào giỏ.
 export function ListingPicker({ card }: { card: CardDetailDto }) {
+  const t = useMessages();
   const groupName = useId();
   const [selectedId, setSelectedId] = useState(() => defaultListing(card)?.id);
   const [justAdded, setJustAdded] = useState<string | null>(null);
@@ -52,7 +47,6 @@ export function ListingPicker({ card }: { card: CardDetailDto }) {
       listingId: selected.id,
       cardId: card.id,
       name: card.name,
-      spec: cardSpecLine(card),
       condition: selected.condition,
       gradeLabel: card.grade ? `${card.grade.company} ${card.grade.score}` : null,
       preorderReleaseDate: card.preorderReleaseDate,
@@ -73,16 +67,16 @@ export function ListingPicker({ card }: { card: CardDetailDto }) {
       },
     });
     const label = selected.condition ? `${card.name} (${selected.condition})` : card.name;
-    setJustAdded(`Đã thêm ${label} vào giỏ.`);
+    setJustAdded(t.card.added(label));
   }
 
   return (
     <div className="flex flex-col">
       {hasConditions && (
         <fieldset className="border-b border-rule">
-          <legend className="sr-only">Chọn tình trạng</legend>
+          <legend className="sr-only">{t.card.chooseCondition}</legend>
           <p aria-hidden="true" className="px-4 pt-4 pb-2 text-sm font-semibold sm:px-6">
-            Tình trạng
+            {t.card.condition}
           </p>
           <div className="flex flex-col">
             {card.listings.map((listing) => {
@@ -116,9 +110,9 @@ export function ListingPicker({ card }: { card: CardDetailDto }) {
                     </span>
                   </span>
                   <span className={cx("font-mono text-xs", STOCK_CLASS[listing.stock])}>
-                    {STOCK_TEXT[listing.stock]}
+                    {t.stock[listing.stock]}
                   </span>
-                  <span className="tabular w-28 text-right font-semibold">{formatVnd(listing.priceVnd)}</span>
+                  <span className="tabular w-28 text-right font-semibold">{t.format.vnd(listing.priceVnd)}</span>
                 </label>
               );
             })}
@@ -129,23 +123,23 @@ export function ListingPicker({ card }: { card: CardDetailDto }) {
       <div className="flex flex-col gap-4 px-4 py-5 sm:px-6">
         <div className="flex items-end justify-between gap-4">
           <p className="tabular text-3xl leading-none font-bold sm:text-4xl">
-            {selected ? formatVnd(selected.priceVnd) : "—"}
+            {selected ? t.format.vnd(selected.priceVnd) : "—"}
           </p>
           {selected && (
             <p className={cx("font-mono text-sm", STOCK_CLASS[selected.stock])}>
-              {isPreorder ? `Phát hành ${formatDate(card.preorderReleaseDate!)}` : STOCK_TEXT[selected.stock]}
+              {isPreorder ? t.common.releasedOn(t.format.date(card.preorderReleaseDate!)) : t.stock[selected.stock]}
             </p>
           )}
         </div>
 
         <button type="button" onClick={handleAdd} disabled={soldOut || atLimit} className="btn-primary w-full">
           {soldOut
-            ? "Hết hàng ở tình trạng này"
+            ? t.card.soldOutCondition
             : atLimit
-              ? `Tối đa ${MAX_QUANTITY_PER_LINE} mỗi đơn`
+              ? t.common.maxPerOrder(MAX_QUANTITY_PER_LINE)
               : isPreorder
-                ? "Đặt trước"
-                : "Thêm vào giỏ"}
+                ? t.common.preorder
+                : t.card.addToCart}
         </button>
 
         <p role="status" className="min-h-6 text-sm">
@@ -153,11 +147,11 @@ export function ListingPicker({ card }: { card: CardDetailDto }) {
             <>
               {justAdded}{" "}
               <Link href={ROUTES.cart} className="font-semibold underline underline-offset-2">
-                Xem giỏ hàng
+                {t.card.viewCart}
               </Link>
             </>
           )}
-          {!justAdded && inCart > 0 && <span className="text-mute">Đã có {inCart} trong giỏ.</span>}
+          {!justAdded && inCart > 0 && <span className="text-mute">{t.card.inCart(inCart)}</span>}
         </p>
       </div>
     </div>

@@ -2,9 +2,11 @@
 
 import { useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 
-import { CloseIcon, FilterIcon } from "@/components/ui/icons";
+import { useMessages } from "#i18n";
+import { facetLabel } from "@/components/catalog/facet-label";
 import { GameDot } from "@/components/ui/game-dot";
-import { CATALOG_PARAMS, SORT_LABELS, SORT_OPTIONS, type CatalogParam } from "@/constants/catalog";
+import { CloseIcon, FilterIcon } from "@/components/ui/icons";
+import { CATALOG_PARAMS, SORT_OPTIONS, type CatalogParam } from "@/constants/catalog";
 import { isGameCode } from "@/constants/games";
 import { useCatalogParams } from "@/hooks/use-catalog-params";
 import { cx } from "@/lib/format";
@@ -33,7 +35,7 @@ function CheckboxGroup({
   name,
   options,
   catalog,
-  renderLabel,
+  renderIcon,
 }: {
   legend: string;
   /** Ghi chú nhỏ dưới tiêu đề nhóm. */
@@ -41,8 +43,10 @@ function CheckboxGroup({
   name: CatalogParam;
   options: FacetOptionDto[];
   catalog: ReturnType<typeof useCatalogParams>;
-  renderLabel?: (option: FacetOptionDto) => ReactNode;
+  /** Hình nhỏ trước tên, vd. chấm màu của game. */
+  renderIcon?: (option: FacetOptionDto) => ReactNode;
 }) {
+  const t = useMessages();
   const [expanded, setExpanded] = useState(false);
   if (options.length === 0) return null;
 
@@ -72,7 +76,8 @@ function CheckboxGroup({
             className="size-[18px] flex-none accent-ink"
           />
           <span className="flex min-w-0 flex-1 items-center gap-2">
-            {renderLabel ? renderLabel(option) : <span className="truncate">{option.label}</span>}
+            {renderIcon?.(option)}
+            <span className="truncate">{facetLabel(name, option, t)}</span>
           </span>
           <span className="tabular font-mono text-xs text-mute">{option.count}</span>
         </label>
@@ -84,7 +89,7 @@ function CheckboxGroup({
           onClick={() => setExpanded((value) => !value)}
           className="-mx-2 mt-1 flex min-h-10 items-center px-2 text-left font-mono text-xs underline underline-offset-2 hover:bg-cell"
         >
-          {expanded ? "Thu gọn" : `Xem thêm ${hiddenCount}`}
+          {expanded ? t.catalog.showLess : t.catalog.showMore(hiddenCount)}
         </button>
       )}
     </fieldset>
@@ -92,6 +97,7 @@ function CheckboxGroup({
 }
 
 function PriceRange({ catalog }: { catalog: ReturnType<typeof useCatalogParams> }) {
+  const t = useMessages();
   const id = useId();
   const min = catalog.params.get(CATALOG_PARAMS.minPrice) ?? "";
   const max = catalog.params.get(CATALOG_PARAMS.maxPrice) ?? "";
@@ -105,10 +111,10 @@ function PriceRange({ catalog }: { catalog: ReturnType<typeof useCatalogParams> 
 
   return (
     <form key={`${min}-${max}`} onSubmit={onSubmit} className="flex flex-col gap-2 px-4 py-4">
-      <p className="text-sm font-semibold">Khoảng giá (đ)</p>
+      <p className="text-sm font-semibold">{t.catalog.priceRange}</p>
       <div className="grid grid-cols-2 gap-2">
         <label htmlFor={`${id}-min`} className="sr-only">
-          Giá từ
+          {t.catalog.priceMin}
         </label>
         <input
           id={`${id}-min`}
@@ -116,11 +122,11 @@ function PriceRange({ catalog }: { catalog: ReturnType<typeof useCatalogParams> 
           autoComplete="off"
           inputMode="numeric"
           defaultValue={min}
-          placeholder="Từ"
+          placeholder={t.catalog.from}
           className="tabular min-h-11 w-full border border-rule bg-cell px-3 font-mono text-base"
         />
         <label htmlFor={`${id}-max`} className="sr-only">
-          Giá đến
+          {t.catalog.priceMax}
         </label>
         <input
           id={`${id}-max`}
@@ -128,18 +134,19 @@ function PriceRange({ catalog }: { catalog: ReturnType<typeof useCatalogParams> 
           autoComplete="off"
           inputMode="numeric"
           defaultValue={max}
-          placeholder="Đến"
+          placeholder={t.catalog.to}
           className="tabular min-h-11 w-full border border-rule bg-cell px-3 font-mono text-base"
         />
       </div>
       <button type="submit" className="btn-secondary min-h-11">
-        Áp dụng giá
+        {t.catalog.applyPrice}
       </button>
     </form>
   );
 }
 
 function FilterFields({ facets }: { facets: CatalogFacetsDto }) {
+  const t = useMessages();
   const catalog = useCatalogParams();
 
   // Đang lọc game thì chỉ hiện set của các game đó (vẫn giữ set đã tick).
@@ -154,35 +161,25 @@ function FilterFields({ facets }: { facets: CatalogFacetsDto }) {
 
   return (
     <div className={cx("transition-opacity", catalog.isPending && "opacity-70")}>
-      <CheckboxGroup legend="Loại sản phẩm" name={CATALOG_PARAMS.type} options={facets.types} catalog={catalog} />
+      <CheckboxGroup legend={t.catalog.productType} name={CATALOG_PARAMS.type} options={facets.types} catalog={catalog} />
       <CheckboxGroup
-        legend="Game"
+        legend={t.catalog.game}
         name={CATALOG_PARAMS.game}
         options={facets.games}
         catalog={catalog}
-        renderLabel={(option) => (
-          <>
-            <GameDot game={isGameCode(option.value) ? option.value : null} />
-            <span className="truncate">{option.label}</span>
-          </>
-        )}
+        renderIcon={({ value }) => <GameDot game={isGameCode(value) ? value : null} />}
       />
-      <CheckboxGroup legend="Tình trạng" name={CATALOG_PARAMS.condition} options={facets.conditions} catalog={catalog} />
+      <CheckboxGroup legend={t.catalog.condition} name={CATALOG_PARAMS.condition} options={facets.conditions} catalog={catalog} />
       <CheckboxGroup
-        legend="Set"
-        hint={selectedGames.length > 0 ? "Theo game đang lọc" : undefined}
+        legend={t.catalog.set}
+        hint={selectedGames.length > 0 ? t.catalog.setHint : undefined}
         name={CATALOG_PARAMS.set}
         options={sets}
         catalog={catalog}
-        renderLabel={(option) => (
-          <>
-            <GameDot game={option.game ?? null} />
-            <span className="truncate">{option.label}</span>
-          </>
-        )}
+        renderIcon={({ game }) => <GameDot game={game ?? null} />}
       />
-      <CheckboxGroup legend="Độ hiếm" name={CATALOG_PARAMS.rarity} options={facets.rarities} catalog={catalog} />
-      <CheckboxGroup legend="Ngôn ngữ" name={CATALOG_PARAMS.language} options={facets.languages} catalog={catalog} />
+      <CheckboxGroup legend={t.catalog.rarity} name={CATALOG_PARAMS.rarity} options={facets.rarities} catalog={catalog} />
+      <CheckboxGroup legend={t.catalog.language} name={CATALOG_PARAMS.language} options={facets.languages} catalog={catalog} />
       <PriceRange catalog={catalog} />
     </div>
   );
@@ -190,9 +187,10 @@ function FilterFields({ facets }: { facets: CatalogFacetsDto }) {
 
 /** Cột lọc bên trái, chỉ hiện từ màn hình lg. */
 export function CatalogSidebar({ facets }: { facets: CatalogFacetsDto }) {
+  const t = useMessages();
   return (
     <aside
-      aria-label="Bộ lọc"
+      aria-label={t.catalog.filters}
       className="sticky top-[var(--header-h)] hidden max-h-[calc(100dvh-var(--header-h))] self-start overflow-y-auto border-r border-rule lg:block"
     >
       <FilterFields facets={facets} />
@@ -202,6 +200,7 @@ export function CatalogSidebar({ facets }: { facets: CatalogFacetsDto }) {
 
 /** Thanh công cụ trên lưới: nút mở bộ lọc (điện thoại) + sắp xếp. */
 export function CatalogToolbar({ facets, resultCount }: { facets: CatalogFacetsDto; resultCount: number }) {
+  const t = useMessages();
   const catalog = useCatalogParams();
   const sheetRef = useRef<HTMLDialogElement>(null);
   const sortId = useId();
@@ -215,11 +214,12 @@ export function CatalogToolbar({ facets, resultCount }: { facets: CatalogFacetsD
         className="btn-secondary min-h-11 px-3 lg:hidden"
       >
         <FilterIcon />
-        Lọc{activeCount > 0 && <span className="bg-ink px-1.5 text-xs text-white">{activeCount}</span>}
+        {t.catalog.openFilters}
+        {activeCount > 0 && <span className="bg-ink px-1.5 text-xs text-white">{activeCount}</span>}
       </button>
 
       <label htmlFor={sortId} className="sr-only">
-        Sắp xếp
+        {t.catalog.sort}
       </label>
       <select
         id={sortId}
@@ -231,25 +231,25 @@ export function CatalogToolbar({ facets, resultCount }: { facets: CatalogFacetsD
       >
         {SORT_OPTIONS.map((option) => (
           <option key={option} value={option}>
-            {SORT_LABELS[option]}
+            {t.catalogSorts[option]}
           </option>
         ))}
       </select>
 
       <dialog
         ref={sheetRef}
-        aria-label="Bộ lọc"
+        aria-label={t.catalog.filters}
         onClick={(event) => {
           if (event.target === event.currentTarget) event.currentTarget.close();
         }}
         className="sheet mt-auto mb-0 h-fit max-h-[85dvh] w-full max-w-full overscroll-contain border-t-2 border-ink bg-ground p-0 backdrop:bg-black/50 lg:hidden"
       >
         <div className="sticky top-0 z-10 flex items-center justify-between border-b border-rule bg-ground px-4 py-2">
-          <p className="font-semibold">Bộ lọc</p>
+          <p className="font-semibold">{t.catalog.filters}</p>
           <button
             type="button"
             onClick={() => sheetRef.current?.close()}
-            aria-label="Đóng bộ lọc"
+            aria-label={t.catalog.closeFilters}
             className="grid size-11 place-items-center hover:bg-cell"
           >
             <CloseIcon />
@@ -258,7 +258,7 @@ export function CatalogToolbar({ facets, resultCount }: { facets: CatalogFacetsD
         <FilterFields facets={facets} />
         <div className="sticky bottom-0 border-t border-rule bg-ground p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
           <button type="button" onClick={() => sheetRef.current?.close()} className="btn-primary w-full">
-            Xem {resultCount} kết quả
+            {t.catalog.viewResults(resultCount)}
           </button>
         </div>
       </dialog>

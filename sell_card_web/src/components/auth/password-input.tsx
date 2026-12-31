@@ -2,10 +2,12 @@
 
 import { useState, type InputHTMLAttributes } from "react";
 
+import { useMessages } from "#i18n";
 import { cx } from "@/lib/format";
 
 /** Ô mật khẩu có nút Hiện / Ẩn (gõ trên điện thoại dễ sai, cần xem lại được). */
 export function PasswordInput({ className, ...props }: Omit<InputHTMLAttributes<HTMLInputElement>, "type">) {
+  const t = useMessages();
   const [visible, setVisible] = useState(false);
 
   return (
@@ -14,10 +16,10 @@ export function PasswordInput({ className, ...props }: Omit<InputHTMLAttributes<
       <button
         type="button"
         onClick={() => setVisible((value) => !value)}
-        aria-label={visible ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
+        aria-label={visible ? t.auth.hidePassword : t.auth.showPassword}
         className="absolute inset-y-px right-px min-w-14 px-3 font-mono text-xs underline underline-offset-2 hover:bg-ground focus-visible:-outline-offset-2"
       >
-        {visible ? "Ẩn" : "Hiện"}
+        {visible ? t.auth.hide : t.auth.show}
       </button>
     </div>
   );

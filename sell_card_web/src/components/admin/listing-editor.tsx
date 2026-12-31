@@ -3,10 +3,11 @@
 import { useRouter } from "next/navigation";
 import { useState, useTransition, type FormEvent } from "react";
 
+import { useAdminMessages } from "#i18n";
 import { FormNotice } from "@/components/ui/form-notice";
 import { CARD_CONDITION_LABELS, CARD_CONDITIONS, type CardCondition } from "@/constants/card-conditions";
 import { useAdminProductActions, type ProductActionResult } from "@/hooks/use-admin-product-actions";
-import { cx, formatVnd } from "@/lib/format";
+import { cx } from "@/lib/format";
 import { parseVndInput } from "@/lib/validation";
 import type { AdminListingDto, AdminProductDto, StockChangeDto } from "@/models/dto/product.dto";
 
@@ -17,22 +18,19 @@ const inputClass = "min-h-11 w-full border border-rule bg-cell px-3 text-base fo
 const labelClass = "flex flex-col gap-1 text-xs font-semibold";
 
 type Notice = { message: string; tone: "error" | "success" };
-type StockMode = "purchase" | "add" | "remove";
 
-const STOCK_MODE_LABELS: Record<StockMode, string> = {
-  purchase: "Nhập hàng",
-  add: "Kiểm kho: thừa, cộng thêm",
-  remove: "Kiểm kho: thiếu / hỏng, bớt đi",
-};
+const STOCK_MODES = ["purchase", "add", "remove"] as const;
+type StockMode = (typeof STOCK_MODES)[number];
 
 export function ListingEditor({ product }: { product: AdminProductDto }) {
+  const { admin } = useAdminMessages();
   const used = new Set(product.listings.map((listing) => listing.condition));
   const missing = product.productType === "single" ? CARD_CONDITIONS.filter((condition) => !used.has(condition)) : [];
 
   return (
     <section aria-labelledby="listings-title" className="border-b border-rule">
       <h2 id="listings-title" className="border-b border-rule px-4 py-3 font-semibold sm:px-6">
-        Giá và tồn kho
+        {admin.products.priceAndStock}
       </h2>
       <ul className="divide-y divide-rule">
         {product.listings.map((listing) => (
@@ -67,18 +65,20 @@ function useRunner() {
 }
 
 function ListingRow({ productId, listing }: { productId: string; listing: AdminListingDto }) {
+  const t = useAdminMessages();
+  const text = t.admin.product;
   const actions = useAdminProductActions();
   const { notice, setNotice, pending, run } = useRunner();
   const [mode, setMode] = useState<StockMode>("purchase");
-  const label = listing.condition ?? "Lựa chọn duy nhất";
+  const label = listing.condition ?? text.onlyOption;
 
   function onSavePrice(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const priceVnd = parseVndInput(String(new FormData(event.currentTarget).get("price")));
-    if (!priceVnd) return setNotice({ message: "Nhập giá bán, ví dụ 350.000.", tone: "error" });
+    if (!priceVnd) return setNotice({ message: text.priceInvalid(null), tone: "error" });
     run(
       () => actions.saveListing(productId, { condition: listing.condition, priceVnd, isActive: listing.isActive }),
-      `Đã đổi giá thành ${formatVnd(priceVnd)}.`,
+      text.priceSaved(t.format.vnd(priceVnd)),
     );
   }
 
@@ -87,10 +87,10 @@ function ListingRow({ productId, listing }: { productId: string; listing: AdminL
     const form = event.currentTarget;
     const data = new FormData(form);
     const amount = parseVndInput(String(data.get("quantity")));
-    if (!amount) return setNotice({ message: "Nhập số lượng từ 1.", tone: "error" });
+    if (!amount) return setNotice({ message: text.quantityInvalid, tone: "error" });
     const cost = String(data.get("cost") ?? "").trim();
     const unitCostVnd = cost ? parseVndInput(cost) : null;
-    if (cost && unitCostVnd === null) return setNotice({ message: "Giá vốn phải là số, ví dụ 250.000.", tone: "error" });
+    if (cost && unitCostVnd === null) return setNotice({ message: text.costInvalid(null), tone: "error" });
 
     const change: StockChangeDto = {
       listingId: listing.id,
@@ -101,7 +101,7 @@ function ListingRow({ productId, listing }: { productId: string; listing: AdminL
     };
     run(
       () => actions.adjustStock(productId, change),
-      mode === "remove" ? `Đã bớt ${amount}.` : `Đã cộng thêm ${amount}.`,
+      mode === "remove" ? text.stockRemoved(amount) : text.stockAdded(amount),
       () => form.reset(),
     );
   }
@@ -110,32 +110,29 @@ function ListingRow({ productId, listing }: { productId: string; listing: AdminL
     <li aria-label={label} className="flex flex-col gap-4 px-4 py-4 sm:px-6">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <p className={cx("font-semibold", !listing.isActive && "text-mute")}>
-          {listing.condition ? `${listing.condition} · ${CARD_CONDITION_LABELS[listing.condition]}` : formatVnd(listing.priceVnd)}
-          {!listing.isActive && " (đang ẩn)"}
+          {listing.condition ? `${listing.condition} · ${CARD_CONDITION_LABELS[listing.condition]}` : t.format.vnd(listing.priceVnd)}
+          {!listing.isActive && ` ${text.hiddenOption}`}
         </p>
         <p className="tabular font-mono text-sm">
-          <span className={cx("font-semibold", listing.available <= 0 && "text-sold")}>Bán được {listing.available}</span>
-          <span className="text-mute">
-            {" "}
-            · trong kho {listing.stock} · đang giữ {listing.reserved}
-          </span>
+          <span className={cx("font-semibold", listing.available <= 0 && "text-sold")}>{text.available(listing.available)}</span>
+          <span className="text-mute"> {text.inStockReserved(listing.stock, listing.reserved)}</span>
         </p>
       </div>
 
       <form onSubmit={onSavePrice} className="flex flex-wrap items-end gap-2">
         <label className={cx(labelClass, "w-full sm:w-48")}>
-          Giá bán (đ)
+          {text.priceUnit}
           <input
             key={listing.priceVnd}
             name="price"
             inputMode="numeric"
             autoComplete="off"
-            defaultValue={formatVnd(listing.priceVnd).slice(0, -1)}
+            defaultValue={t.format.number(listing.priceVnd)}
             className={inputClass}
           />
         </label>
         <button type="submit" disabled={pending} className="btn-secondary min-h-11 px-4">
-          Lưu giá
+          {text.savePrice}
         </button>
         <button
           type="button"
@@ -148,43 +145,43 @@ function ListingRow({ productId, listing }: { productId: string; listing: AdminL
                   priceVnd: listing.priceVnd,
                   isActive: !listing.isActive,
                 }),
-              listing.isActive ? "Đã ẩn khỏi cửa hàng." : "Đã mở bán lại.",
+              listing.isActive ? text.optionHidden : text.optionShown,
             )
           }
           className="min-h-11 px-2 text-sm text-mute underline underline-offset-2 hover:text-ink"
         >
-          {listing.isActive ? "Ẩn lựa chọn này" : "Mở bán lại"}
+          {listing.isActive ? text.hideOption : text.sellAgain}
         </button>
       </form>
 
       <form onSubmit={onChangeStock} className="grid grid-cols-2 items-end gap-2 sm:grid-cols-[13rem_6rem_minmax(0,1fr)_auto]">
         <label className={cx(labelClass, "max-sm:col-span-2")}>
-          Đổi tồn kho
+          {text.changeStock}
           <select value={mode} onChange={(event) => setMode(event.target.value as StockMode)} className={inputClass}>
-            {(Object.keys(STOCK_MODE_LABELS) as StockMode[]).map((value) => (
+            {STOCK_MODES.map((value) => (
               <option key={value} value={value}>
-                {STOCK_MODE_LABELS[value]}
+                {text.stockModes[value]}
               </option>
             ))}
           </select>
         </label>
         <label className={labelClass}>
-          Số lượng
+          {text.quantity}
           <input name="quantity" required inputMode="numeric" autoComplete="off" className={inputClass} />
         </label>
         {mode === "purchase" ? (
           <label key="cost" className={labelClass}>
-            Giá vốn mỗi cái (không bắt buộc)
+            {text.unitCost}
             <input name="cost" inputMode="numeric" autoComplete="off" className={inputClass} />
           </label>
         ) : (
           <label key="note" className={labelClass}>
-            Lý do
-            <input name="note" required maxLength={300} autoComplete="off" placeholder="Vd. thẻ bị cong góc" className={inputClass} />
+            {t.admin.reason}
+            <input name="note" required maxLength={300} autoComplete="off" placeholder={text.reasonExample} className={inputClass} />
           </label>
         )}
         <button type="submit" disabled={pending} className="btn-secondary min-h-11 px-4 max-sm:col-span-2">
-          Cập nhật kho
+          {text.updateStock}
         </button>
       </form>
 
@@ -194,6 +191,8 @@ function ListingRow({ productId, listing }: { productId: string; listing: AdminL
 }
 
 function AddCondition({ productId, conditions }: { productId: string; conditions: CardCondition[] }) {
+  const { admin } = useAdminMessages();
+  const text = admin.product;
   const actions = useAdminProductActions();
   const { notice, setNotice, pending, run } = useRunner();
 
@@ -201,16 +200,16 @@ function AddCondition({ productId, conditions }: { productId: string; conditions
     event.preventDefault();
     const data = new FormData(event.currentTarget);
     const priceVnd = parseVndInput(String(data.get("price")));
-    if (!priceVnd) return setNotice({ message: "Nhập giá bán, ví dụ 350.000.", tone: "error" });
+    if (!priceVnd) return setNotice({ message: text.priceInvalid(null), tone: "error" });
     const condition = data.get("condition") as CardCondition;
-    run(() => actions.saveListing(productId, { condition, priceVnd, isActive: true }), `Đã thêm ${condition}.`);
+    run(() => actions.saveListing(productId, { condition, priceVnd, isActive: true }), text.conditionAdded(condition));
   }
 
   return (
     <form onSubmit={onSubmit} className="flex flex-col gap-3 border-t border-rule px-4 py-4 sm:px-6">
       <div className="grid grid-cols-2 items-end gap-2 sm:grid-cols-[13rem_12rem_auto] sm:justify-start">
         <label className={labelClass}>
-          Thêm tình trạng
+          {text.addCondition}
           <select name="condition" className={inputClass}>
             {conditions.map((condition) => (
               <option key={condition} value={condition}>
@@ -220,14 +219,14 @@ function AddCondition({ productId, conditions }: { productId: string; conditions
           </select>
         </label>
         <label className={labelClass}>
-          Giá bán (đ)
+          {text.priceUnit}
           <input name="price" required inputMode="numeric" autoComplete="off" className={inputClass} />
         </label>
         <button type="submit" disabled={pending} className="btn-secondary min-h-11 px-4 max-sm:col-span-2">
-          Thêm
+          {text.addShort}
         </button>
       </div>
-      <p className="text-xs text-mute">Tình trạng mới có tồn kho 0, nhập hàng ở dòng vừa thêm.</p>
+      <p className="text-xs text-mute">{text.addConditionHint}</p>
       <FormNotice message={notice?.message ?? null} tone={notice?.tone} />
     </form>
   );

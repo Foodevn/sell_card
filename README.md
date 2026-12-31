@@ -85,7 +85,7 @@ Vai trò nằm ở `profiles.role` (`customer`, `staff`, `admin`). Người dùn
 | `lib/supabase/public.ts` | Danh mục công khai trong hàm `"use cache"`: không đọc cookie, quyền anon, kết quả cache dùng chung |
 | `lib/supabase/admin.ts` | Khóa secret: đặt đơn, trang quản trị. Chỉ dùng sau khi đã kiểm tra quyền (`lib/auth/session.ts`) |
 | `lib/supabase/database.types.ts` | Kiểu TypeScript của database, để supabase-js kiểm tra tên bảng / cột |
-| `lib/supabase/proxy.ts` + `src/proxy.ts` | Chạy trước mỗi request, đổi token hết hạn và ghi lại cookie. Không chặn trang nào |
+| `lib/supabase/proxy.ts` + `src/proxy.ts` | Chạy trước mỗi request, đổi token hết hạn và ghi lại cookie (`src/proxy.ts` còn chọn ngôn ngữ). Không chặn trang nào |
 | `lib/supabase/config.ts` | Đọc biến môi trường, tên cookie phiên cố định `sb-sell-card-auth-token` cho cả client và server |
 | `lib/auth/session.ts` | Người đang đăng nhập + vai trò; `requireStaff()` chặn trang quản trị, `assertStaff()` / `assertAdmin()` chặn API quản trị |
 
@@ -99,11 +99,10 @@ Vai trò nằm ở `profiles.role` (`customer`, `staff`, `admin`). Người dùn
 ```
 src/
 ├── app/                    # CHỈ routing của Next.js: page, layout, route handler
-│   ├── layout.tsx          #   root layout: <html>, <body>, font, CSS toàn cục
-│   ├── (shop)/             #   route group cho phần shop (không hiện trên URL)
-│   │   ├── layout.tsx      #     gắn layouts/main-layout.tsx
-│   │   └── page.tsx        #     trang chủ "/"
-│   ├── (admin)/            #   route group trang quản trị (layout chặn người không phải nhân viên)
+│   ├── [lang]/             #   vi hoặc en, do proxy.ts chọn theo cookie (không hiện trên URL)
+│   │   ├── layout.tsx      #     root layout: <html>, <body>, font, CSS toàn cục, câu chữ cho Client Component
+│   │   ├── (shop)/         #     route group cho phần shop (không hiện trên URL): gắn layouts/main-layout.tsx
+│   │   └── (admin)/        #     route group trang quản trị (layout chặn người không phải nhân viên)
 │   ├── auth/               #   callback, confirm, signout của Supabase Auth
 │   └── api/                #   cards, orders (đặt đơn, tra cứu), admin/orders, admin/products, admin/users → gọi controller
 ├── controllers/            # Nhận request HTTP, kiểm tra input (DTO), gọi service, trả response
@@ -113,6 +112,7 @@ src/
 ├── models/                 # Kiểu dữ liệu đúng như trong database
 │   └── dto/                #   Dữ liệu vào/ra: query, body, response + hàm parse/chuyển đổi
 ├── constants/              # Hằng số dùng chung: game, tình trạng thẻ, đường dẫn...
+├── i18n/                   # Câu chữ hiện cho người dùng: vi/ (bản gốc) và en/, cách viết tiền và ngày
 ├── components/             # Component giao diện, nhận dữ liệu qua props
 │   ├── ui/                 #   component chung không có nghiệp vụ (badge, button...)
 │   └── card/               #   component theo tính năng (thẻ bài)
@@ -121,7 +121,7 @@ src/
 ├── lib/                    # Hàm tiện ích không thuộc tầng nào (format, validation...)
 │   ├── auth/               #   phiên đăng nhập phía server, chặn trang / API quản trị
 │   └── supabase/           #   kết nối Supabase: config, client (trình duyệt), server, public, admin, proxy, kiểu DB
-└── proxy.ts                # Proxy của Next.js 16 (tên cũ: middleware): làm mới phiên đăng nhập Supabase
+└── proxy.ts                # Proxy của Next.js 16 (tên cũ: middleware): chọn ngôn ngữ, làm mới phiên đăng nhập Supabase
 ```
 
 ### Luồng gọi giữa các tầng
@@ -140,6 +140,7 @@ Client Component           components ─► hooks ─► fetch /api/... (đi ti
 | Thư mục | Được import | Không được import |
 | --- | --- | --- |
 | `app` | mọi tầng trừ repositories | `repositories` |
+| `i18n` | constants, i18n | mọi tầng khác (mọi tầng đều được import `i18n`) |
 | `controllers` | services, models, constants | repositories, UI |
 | `services` | repositories, models, constants | controllers, UI |
 | `repositories` | models, constants | mọi tầng khác |
@@ -154,9 +155,27 @@ Client Component           components ─► hooks ─► fetch /api/... (đi ti
 4. `repositories/order.repository.ts`: truy vấn database.
 5. `services/order.service.ts`: nghiệp vụ.
 6. `controllers/order.controller.ts` + `app/api/orders/route.ts`: nếu cần API.
-7. `components/order/`, `hooks/`, `app/(shop)/orders/page.tsx`: giao diện.
+7. `components/order/`, `hooks/`, `app/[lang]/(shop)/orders/page.tsx`: giao diện.
+8. `i18n/vi/` và `i18n/en/`: câu chữ, xem mục dưới.
 
 Đặt tên file: chữ thường, nối bằng gạch ngang (`card-item.tsx`, `use-debounce.ts`); file các tầng server có hậu tố theo tầng (`card.service.ts`, `card.repository.ts`).
+
+### Tiếng Việt và tiếng Anh
+
+Nút **VI | EN** trên header (cửa hàng và trang quản trị) đổi ngôn ngữ của cả web, kể cả câu lỗi server trả về. Lựa chọn nhớ trong cookie `lang` một năm; khách vào lần đầu luôn thấy tiếng Việt. Đường dẫn giống nhau ở hai ngôn ngữ (`/cards`), nên Google chỉ thấy bản tiếng Việt.
+
+| Cần câu chữ ở | Lấy bằng |
+| --- | --- |
+| Component thường (server hoặc client), hooks | `const t = useMessages()` từ `"#i18n"` (quản trị: `useAdminMessages()`) |
+| Server Component `async`, `generateMetadata` | `const t = await getMessages()` từ `@/i18n/server` (quản trị: `getAdminMessages()`) |
+| Service, `models/dto` | Không biết người dùng xem tiếng gì: trả về hàm `(t) => t.order.emptyCart` (kiểu `ErrorText`) |
+| API (controller, route handler) | `errorResponse((t) => t.saveFailed, 500)` từ `@/lib/error-response` |
+
+- **Thêm câu mới:** ghi vào `i18n/vi/shop.ts` (quản trị: `admin.ts`, lỗi server: `errors.ts`) rồi vào file cùng tên trong `i18n/en/`. Thiếu bản tiếng Anh thì TypeScript báo lỗi; viết thẳng chữ có dấu trong component thì `npm run lint` báo lỗi. Câu có số liệu viết thành hàm: ``(count) => `Còn ${count}` ``.
+- **Tiền và ngày:** `t.format.vnd(3500000)` ra `3.500.000đ` hoặc `₫3,500,000`; ngày, tháng, phần trăm cũng nằm trong `t.format` (`i18n/format.ts`).
+- **Dữ liệu trong database không dịch:** tên sản phẩm, tên set, địa chỉ, lý do và ghi chú do người nhập. Ngoại lệ: tên loại phụ kiện (dịch theo mã, `productTypeNames` trong `i18n/en/shop.ts`) và ghi chú hệ thống tự soạn (`lib/auto-notes.ts`; đổi câu ở đó hoặc trong file SQL thì sửa cả hai).
+- **Email** xác nhận tài khoản, đặt lại mật khẩu do Supabase gửi: đổi chữ trong Dashboard > Authentication > Email Templates.
+- **Thêm ngôn ngữ khác:** thêm mã vào `LOCALES` (`i18n/config.ts`), chạy `npx tsc --noEmit` rồi bổ sung ở những chỗ nó báo thiếu; chép thư mục `i18n/en/` để dịch, xem lại `i18n/format.ts`.
 
 ### Dữ liệu sản phẩm
 

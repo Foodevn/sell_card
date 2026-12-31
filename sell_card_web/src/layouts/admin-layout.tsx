@@ -1,14 +1,16 @@
 import Link from "next/link";
 import { Suspense, type ReactNode } from "react";
 
+import { useAdminMessages } from "#i18n";
 import { AdminNav, AdminNavFallback } from "@/components/admin/admin-nav";
+import { LanguageSwitch } from "@/components/layout/language-switch";
 import { ROUTES } from "@/constants/routes";
 import { SITE } from "@/constants/site";
-import { USER_ROLE_LABELS } from "@/constants/users";
+import { AdminMessagesProvider } from "@/i18n/provider";
 import { requireStaff, type SessionProfile } from "@/lib/auth/session";
 
 // Khung trang quản trị (/admin): header tối để không nhầm với trang của khách, không có footer shop.
-// Được dùng trong src/app/(admin)/layout.tsx.
+// Được dùng trong src/app/[lang]/(admin)/layout.tsx. Câu chữ quản trị chỉ tải xuống trình duyệt ở đây.
 //
 // Chặn bằng requireStaff(): chưa đăng nhập -> trang đăng nhập (xong quay lại /admin); không phải nhân viên -> 404.
 // Đọc cookie phiên là dữ liệu theo request, nên phần kiểm tra nằm trong <Suspense> (Cache Components):
@@ -18,16 +20,19 @@ import { requireStaff, type SessionProfile } from "@/lib/auth/session";
 // vẫn phải tự kiểm tra quyền ở service / Route Handler (requireStaff, assertStaff).
 
 export function AdminLayout({ children }: { children: ReactNode }) {
+  const t = useAdminMessages();
   return (
-    <Suspense
-      fallback={
-        <AdminFrame staff={null}>
-          <p className="px-4 py-10 font-mono text-sm text-mute sm:px-6">Đang kiểm tra quyền truy cập…</p>
-        </AdminFrame>
-      }
-    >
-      <StaffOnly>{children}</StaffOnly>
-    </Suspense>
+    <AdminMessagesProvider locale={t.locale}>
+      <Suspense
+        fallback={
+          <AdminFrame staff={null}>
+            <p className="px-4 py-10 font-mono text-sm text-mute sm:px-6">{t.admin.checkingAccess}</p>
+          </AdminFrame>
+        }
+      >
+        <StaffOnly>{children}</StaffOnly>
+      </Suspense>
+    </AdminMessagesProvider>
   );
 }
 
@@ -37,20 +42,21 @@ async function StaffOnly({ children }: { children: ReactNode }) {
 }
 
 function AdminFrame({ staff, children }: { staff: SessionProfile | null; children: ReactNode }) {
+  const t = useAdminMessages();
   return (
     <div className="flex flex-1 flex-col">
       <a
         href="#main"
         className="sr-only z-50 bg-accent px-4 py-2 font-mono text-sm focus:not-sr-only focus:fixed focus:top-2 focus:left-2"
       >
-        Bỏ qua đến nội dung
+        {t.common.skipToContent}
       </a>
 
       <header className="sticky top-0 z-30 bg-slab text-white print:hidden [&_:focus-visible]:outline-white">
         <div className="frame flex h-14 items-stretch border-x-[#333]">
           <Link
             href={ROUTES.adminOrders}
-            aria-label={`Quản trị ${SITE.name}`}
+            aria-label={t.admin.logo}
             className="flex flex-none items-center gap-2.5 border-r border-[#333] px-3 hover:bg-white/10 focus-visible:-outline-offset-2 sm:px-5"
           >
             <span aria-hidden="true" className="grid size-7 place-items-center border-[3px] border-accent font-pixel text-[10px] leading-none">
@@ -61,16 +67,17 @@ function AdminFrame({ staff, children }: { staff: SessionProfile | null; childre
             </span>
             <span className="bg-accent px-1.5 py-0.5 font-mono text-xs leading-tight font-semibold text-ink">ADMIN</span>
           </Link>
-          <nav aria-label="Quản trị" className="flex min-w-0 items-stretch overflow-x-auto overflow-y-hidden">
+          <nav aria-label={t.admin.admin} className="flex min-w-0 items-stretch overflow-x-auto overflow-y-hidden">
             <Suspense fallback={<AdminNavFallback />}>
               <AdminNav />
             </Suspense>
           </nav>
+          <LanguageSwitch className="ml-auto hidden border-l border-[#333] sm:flex" />
           <Link
             href={ROUTES.home}
-            className="ml-auto flex flex-none items-center border-l border-[#333] px-3 font-mono text-sm whitespace-nowrap hover:bg-white/10 focus-visible:-outline-offset-2 sm:px-5"
+            className="flex flex-none items-center border-l border-[#333] px-3 font-mono text-sm whitespace-nowrap hover:bg-white/10 focus-visible:-outline-offset-2 max-sm:ml-auto sm:px-5"
           >
-            Về cửa hàng
+            {t.admin.backToShop}
           </Link>
           {staff && <StaffSignOut staff={staff} />}
         </div>
@@ -85,18 +92,20 @@ function AdminFrame({ staff, children }: { staff: SessionProfile | null; childre
 
 /** Ai đang đăng nhập + nút đăng xuất. Màn hình nhỏ thì ẩn (header chật); đăng xuất từ menu tài khoản của shop. */
 function StaffSignOut({ staff }: { staff: SessionProfile }) {
+  const t = useAdminMessages();
+  const { roles } = t.admin.users;
   return (
     <form action={ROUTES.authSignOut} method="post" className="hidden items-stretch border-l border-[#333] md:flex">
       <span className="hidden max-w-[14rem] items-center gap-1.5 truncate pl-5 font-mono text-xs text-[#bdbdbd] xl:flex">
-        <span className="truncate">{staff.fullName ?? staff.email ?? "Nhân viên"}</span>
+        <span className="truncate">{staff.fullName ?? staff.email ?? roles.staff}</span>
         <span aria-hidden="true">·</span>
-        <span className="flex-none">{USER_ROLE_LABELS[staff.role]}</span>
+        <span className="flex-none">{roles[staff.role]}</span>
       </span>
       <button
         type="submit"
         className="flex items-center px-3 font-mono text-sm whitespace-nowrap hover:bg-white/10 focus-visible:-outline-offset-2 sm:px-5"
       >
-        Đăng xuất
+        {t.common.signOut}
       </button>
     </form>
   );

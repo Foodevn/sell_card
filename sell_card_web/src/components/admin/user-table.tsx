@@ -1,9 +1,9 @@
 import Link from "next/link";
 
+import { useAdminMessages } from "#i18n";
 import { RoleBadge, StatusBadge, UserAvatar } from "@/components/admin/user-badges";
 import { ROUTES } from "@/constants/routes";
-import { SIGN_UP_METHOD_LABELS } from "@/constants/users";
-import { formatDate, formatPhone, formatVnd } from "@/lib/format";
+import { formatPhone } from "@/lib/format";
 import type { UserSummaryDto } from "@/models/dto/user.dto";
 
 // Bảng người dùng: máy tính xem đủ cột; điện thoại cuộn ngang trong khung (cột tên vẫn đọc được đầu tiên).
@@ -12,38 +12,40 @@ const th = "px-4 py-3 text-left font-normal whitespace-nowrap first:sm:pl-6 last
 const td = "px-4 py-3 align-middle first:sm:pl-6 last:sm:pr-6";
 
 export function UserTable({ users }: { users: UserSummaryDto[] }) {
+  const t = useAdminMessages();
+  const text = t.admin.users;
   return (
     <div className="overflow-x-auto">
       <table className="w-full min-w-[64rem] border-collapse text-sm">
-        <caption className="sr-only">Danh sách người dùng</caption>
+        <caption className="sr-only">{text.list}</caption>
         <thead>
           <tr className="border-b border-rule font-mono text-xs text-mute">
             <th scope="col" className={th}>
-              Người dùng
+              {text.user}
             </th>
             <th scope="col" className={th}>
-              Số điện thoại
+              {t.common.phone}
             </th>
             <th scope="col" className={th}>
-              Vai trò
+              {text.role}
             </th>
             <th scope="col" className={th}>
-              Trạng thái
+              {t.admin.status}
             </th>
             <th scope="col" className={th}>
-              Đăng ký bằng
+              {text.signedUpWith}
             </th>
             <th scope="col" className={`${th} text-right`}>
-              Đơn
+              {text.orders}
             </th>
             <th scope="col" className={`${th} text-right`}>
-              Đã chi
+              {text.spent}
             </th>
             <th scope="col" className={th}>
-              Tham gia
+              {text.joined}
             </th>
             <th scope="col" className={th}>
-              Đăng nhập gần nhất
+              {text.lastSignIn}
             </th>
           </tr>
         </thead>
@@ -60,7 +62,7 @@ export function UserTable({ users }: { users: UserSummaryDto[] }) {
                     >
                       {user.fullName}
                     </Link>
-                    <p className="max-w-[16rem] truncate font-mono text-xs text-mute">{user.email ?? "Chưa có email"}</p>
+                    <p className="max-w-[16rem] truncate font-mono text-xs text-mute">{user.email ?? text.noEmail}</p>
                   </div>
                 </div>
               </td>
@@ -73,12 +75,12 @@ export function UserTable({ users }: { users: UserSummaryDto[] }) {
               <td className={td}>
                 <StatusBadge status={user.status} />
               </td>
-              <td className={`${td} whitespace-nowrap`}>{SIGN_UP_METHOD_LABELS[user.signUpMethod]}</td>
+              <td className={`${td} whitespace-nowrap`}>{text.signUpMethods[user.signUpMethod]}</td>
               <td className={`${td} tabular text-right font-mono`}>{user.orderCount}</td>
-              <td className={`${td} tabular text-right font-mono whitespace-nowrap`}>{formatVnd(user.totalSpentVnd)}</td>
-              <td className={`${td} tabular font-mono whitespace-nowrap`}>{formatDate(user.createdAt)}</td>
+              <td className={`${td} tabular text-right font-mono whitespace-nowrap`}>{t.format.vnd(user.totalSpentVnd)}</td>
+              <td className={`${td} tabular font-mono whitespace-nowrap`}>{t.format.date(user.createdAt)}</td>
               <td className={`${td} tabular font-mono whitespace-nowrap`}>
-                {user.lastSignInAt ? formatDate(user.lastSignInAt) : <span className="text-mute">Chưa đăng nhập</span>}
+                {user.lastSignInAt ? t.format.date(user.lastSignInAt) : <span className="text-mute">{text.neverSignedIn}</span>}
               </td>
             </tr>
           ))}

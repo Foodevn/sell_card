@@ -1,9 +1,10 @@
 import Link from "next/link";
 
+import { useMessages } from "#i18n";
+import { facetLabel } from "@/components/catalog/facet-label";
 import { CloseIcon } from "@/components/ui/icons";
 import { CATALOG_PARAMS, type CatalogParam } from "@/constants/catalog";
 import { ROUTES } from "@/constants/routes";
-import { formatVnd } from "@/lib/format";
 import type { CatalogFacetsDto, FacetOptionDto } from "@/models/dto/card.dto";
 
 // Bộ lọc đang chọn hiện thành chip có nút X (docs/spec.md, "Bộ lọc").
@@ -27,6 +28,7 @@ function hrefWithout(params: URLSearchParams, name: string, value: string): stri
 }
 
 export function ActiveFilterChips({ params, facets }: { params: URLSearchParams; facets: CatalogFacetsDto }) {
+  const t = useMessages();
   const groups: Array<[CatalogParam, FacetOptionDto[]]> = [
     [CATALOG_PARAMS.type, facets.types],
     [CATALOG_PARAMS.game, facets.games],
@@ -42,15 +44,15 @@ export function ActiveFilterChips({ params, facets }: { params: URLSearchParams;
 
   for (const [name, options] of groups) {
     for (const value of params.getAll(name)) {
-      const label = options.find((option) => option.value === value)?.label ?? value;
+      const label = facetLabel(name, options.find((option) => option.value === value) ?? { value }, t);
       chips.push({ key: `${name}-${value}`, label, href: hrefWithout(params, name, value) });
     }
   }
 
   const min = params.get(CATALOG_PARAMS.minPrice);
   const max = params.get(CATALOG_PARAMS.maxPrice);
-  if (min) chips.push({ key: "min", label: `Từ ${formatVnd(Number(min))}`, href: hrefWithout(params, CATALOG_PARAMS.minPrice, min) });
-  if (max) chips.push({ key: "max", label: `Đến ${formatVnd(Number(max))}`, href: hrefWithout(params, CATALOG_PARAMS.maxPrice, max) });
+  if (min) chips.push({ key: "min", label: t.catalog.priceFrom(t.format.vnd(Number(min))), href: hrefWithout(params, CATALOG_PARAMS.minPrice, min) });
+  if (max) chips.push({ key: "max", label: t.catalog.priceTo(t.format.vnd(Number(max))), href: hrefWithout(params, CATALOG_PARAMS.maxPrice, max) });
 
   if (chips.length === 0) return null;
 
@@ -59,13 +61,13 @@ export function ActiveFilterChips({ params, facets }: { params: URLSearchParams;
 
   return (
     <div className="flex flex-wrap items-center gap-2 border-b border-rule px-4 py-3 sm:px-5">
-      <span className="sr-only">Đang lọc theo:</span>
+      <span className="sr-only">{t.catalog.activeFilters}</span>
       {chips.map((chip) => (
         <Link
           key={chip.key}
           href={chip.href}
           scroll={false}
-          aria-label={`Bỏ lọc ${chip.label}`}
+          aria-label={t.catalog.removeFilter(chip.label)}
           className="inline-flex min-h-9 items-center gap-1.5 border border-ink py-1 pr-1.5 pl-2.5 text-sm hover:bg-ink hover:text-white"
         >
           {chip.label}
@@ -73,7 +75,7 @@ export function ActiveFilterChips({ params, facets }: { params: URLSearchParams;
         </Link>
       ))}
       <Link href={clearHref} scroll={false} className="ml-1 inline-flex min-h-9 items-center text-sm underline underline-offset-2">
-        Xoá tất cả
+        {t.catalog.clearAll}
       </Link>
     </div>
   );

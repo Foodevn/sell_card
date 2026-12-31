@@ -1,11 +1,12 @@
 import Link from "next/link";
 
+import { useMessages } from "#i18n";
 import { CardArt } from "@/components/card/card-art";
 import { ConditionMeter } from "@/components/ui/condition-meter";
 import { Badge } from "@/components/ui/badge";
 import { SHIPPING_METHOD_LABELS, type ShippingMethodId } from "@/constants/checkout";
 import { ROUTES } from "@/constants/routes";
-import { formatDate, formatVnd } from "@/lib/format";
+import { orderItemSpec } from "@/lib/card";
 import type { OrderItemDto } from "@/models/dto/order.dto";
 
 // Danh sách sản phẩm trong đơn và bảng tiền. Mỗi dòng ghi rõ tình trạng / điểm grade:
@@ -18,6 +19,7 @@ function productHref(item: OrderItemDto, linkTo: "shop" | "admin" | undefined): 
 }
 
 export function OrderItemList({ items, linkTo }: { items: OrderItemDto[]; linkTo?: "shop" | "admin" }) {
+  const t = useMessages();
   return (
     <ul>
       {items.map((item) => {
@@ -42,7 +44,7 @@ export function OrderItemList({ items, linkTo }: { items: OrderItemDto[]; linkTo
                 </span>
               )}
               <span translate="no" className="truncate font-mono text-xs text-mute">
-                {item.spec}
+                {orderItemSpec(item, t)}
               </span>
               {item.gradeLabel ? (
                 <Badge tone="slab" className="self-start">
@@ -53,14 +55,14 @@ export function OrderItemList({ items, linkTo }: { items: OrderItemDto[]; linkTo
               ) : null}
               {item.preorderReleaseDate && (
                 <Badge tone="accent" className="self-start">
-                  Đặt trước · {formatDate(item.preorderReleaseDate)}
+                  {t.common.preorderOn(t.format.date(item.preorderReleaseDate))}
                 </Badge>
               )}
             </span>
             <span className="flex flex-col items-end text-right">
-              <span className="tabular font-semibold whitespace-nowrap">{formatVnd(item.lineTotalVnd)}</span>
+              <span className="tabular font-semibold whitespace-nowrap">{t.format.vnd(item.lineTotalVnd)}</span>
               <span className="tabular font-mono text-xs whitespace-nowrap text-mute">
-                {item.quantity} × {formatVnd(item.priceVnd)}
+                {item.quantity} × {t.format.vnd(item.priceVnd)}
               </span>
             </span>
           </li>
@@ -83,25 +85,26 @@ export function OrderTotals({
   insuranceVnd: number;
   totalVnd: number;
 }) {
+  const t = useMessages();
   return (
     <dl className="flex flex-col gap-2 px-4 py-4 text-sm sm:px-6">
       <div className="flex justify-between gap-4">
-        <dt>Tạm tính</dt>
-        <dd className="tabular">{formatVnd(subtotalVnd)}</dd>
+        <dt>{t.order.subtotal}</dt>
+        <dd className="tabular">{t.format.vnd(subtotalVnd)}</dd>
       </div>
       <div className="flex justify-between gap-4">
-        <dt>Giao hàng ({SHIPPING_METHOD_LABELS[shippingMethod]})</dt>
-        <dd className="tabular">{formatVnd(shippingFeeVnd)}</dd>
+        <dt>{t.order.deliveryBy(SHIPPING_METHOD_LABELS[shippingMethod])}</dt>
+        <dd className="tabular">{t.format.vnd(shippingFeeVnd)}</dd>
       </div>
       {insuranceVnd > 0 && (
         <div className="flex justify-between gap-4">
-          <dt>Bảo hiểm vận chuyển</dt>
-          <dd className="tabular">{formatVnd(insuranceVnd)}</dd>
+          <dt>{t.order.insurance}</dt>
+          <dd className="tabular">{t.format.vnd(insuranceVnd)}</dd>
         </div>
       )}
       <div className="mt-1 flex items-baseline justify-between gap-4 border-t border-ink pt-3">
-        <dt className="font-semibold">Tổng cộng</dt>
-        <dd className="tabular text-xl font-bold">{formatVnd(totalVnd)}</dd>
+        <dt className="font-semibold">{t.order.total}</dt>
+        <dd className="tabular text-xl font-bold">{t.format.vnd(totalVnd)}</dd>
       </div>
     </dl>
   );

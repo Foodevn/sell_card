@@ -1,5 +1,6 @@
+import { useAdminMessages } from "#i18n";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
-import { USER_ROLE_LABELS, USER_STATUS_LABELS, type UserRole, type UserStatus } from "@/constants/users";
+import type { UserRole, UserStatus } from "@/constants/users";
 import { cx } from "@/lib/format";
 
 // Nhãn vai trò, trạng thái và ảnh đại diện chữ cái của người dùng. Luôn có chữ, không chỉ dựa vào màu.
@@ -17,11 +18,13 @@ const STATUS_TONES: Record<UserStatus, BadgeTone> = {
 };
 
 export function RoleBadge({ role }: { role: UserRole }) {
-  return <Badge tone={ROLE_TONES[role]}>{USER_ROLE_LABELS[role]}</Badge>;
+  const { admin } = useAdminMessages();
+  return <Badge tone={ROLE_TONES[role]}>{admin.users.roles[role]}</Badge>;
 }
 
 export function StatusBadge({ status }: { status: UserStatus }) {
-  return <Badge tone={STATUS_TONES[status]}>{USER_STATUS_LABELS[status]}</Badge>;
+  const { admin } = useAdminMessages();
+  return <Badge tone={STATUS_TONES[status]}>{admin.users.statuses[status]}</Badge>;
 }
 
 /** Chữ cái đầu của hai chữ cuối trong tên: "Nguyễn Minh Anh" -> "MA". */

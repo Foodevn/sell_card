@@ -1,5 +1,6 @@
 import { useCallback, useMemo } from "react";
 
+import { useMessages } from "#i18n";
 import type { PaymentMethodId, ShippingMethodId } from "@/constants/checkout";
 import { API_ROUTES } from "@/constants/routes";
 
@@ -27,6 +28,7 @@ interface OrderActions {
 }
 
 export function useOrders(): OrderActions {
+  const { checkout } = useMessages();
   const { lines: cartLines, updatePrices } = useCart();
 
   const placeOrder = useCallback(
@@ -49,18 +51,12 @@ export function useOrders(): OrderActions {
         if (response.ok && body?.data?.code) return { ok: true, code: body.data.code };
         // Giá đã đổi: cập nhật giỏ để form hiện tổng tiền mới, khách kiểm tra rồi bấm đặt lại.
         if (body?.currentPrices) updatePrices(body.currentPrices);
-        return {
-          ok: false,
-          error: body?.error ?? "Chưa đặt được đơn. Thông tin bạn nhập vẫn được giữ trên form, thử lại sau ít phút.",
-        };
+        return { ok: false, error: body?.error ?? checkout.failed };
       } catch {
-        return {
-          ok: false,
-          error: "Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại, thông tin bạn nhập vẫn được giữ trên form.",
-        };
+        return { ok: false, error: checkout.offline };
       }
     },
-    [cartLines, updatePrices],
+    [cartLines, updatePrices, checkout],
   );
 
   return useMemo(() => ({ placeOrder }), [placeOrder]);

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
 
+import { useMessages } from "#i18n";
 import { UserIcon } from "@/components/ui/icons";
 import { ROUTES } from "@/constants/routes";
 
@@ -31,6 +32,7 @@ export function AccountMenu({
   const buttonRef = useRef<HTMLButtonElement>(null);
   const menuId = useId();
   const name = fullName?.trim() || null;
+  const t = useMessages();
 
   // Bấm ra ngoài thì đóng (Safari không focus nút khi bấm, nên không trông được vào blur).
   useEffect(() => {
@@ -61,13 +63,13 @@ export function AccountMenu({
         type="button"
         aria-expanded={open}
         aria-controls={menuId}
-        aria-label={name ? `Tài khoản: ${name}` : "Tài khoản"}
+        aria-label={name ? t.header.accountOf(name) : t.header.account}
         onClick={() => setOpen((value) => !value)}
         className={triggerClass}
       >
         <UserIcon />
         {/* Như nút "Đăng nhập": từ md ô tìm kiếm nằm cùng hàng nên chỉ hiện icon tới xl. */}
-        <span className="hidden max-w-[9rem] truncate sm:inline md:hidden xl:inline">{name ?? "Tài khoản"}</span>
+        <span className="hidden max-w-[9rem] truncate sm:inline md:hidden xl:inline">{name ?? t.header.account}</span>
       </button>
 
       {open && (
@@ -76,24 +78,24 @@ export function AccountMenu({
           className="absolute top-full right-0 z-40 w-[min(17rem,calc(100vw-2rem))] border border-ink bg-ground shadow-[4px_4px_0_var(--color-ink)] md:-right-px"
         >
           <div className="border-b border-rule px-4 py-3">
-            <p className="truncate text-sm font-semibold">{name ?? "Tài khoản của bạn"}</p>
+            <p className="truncate text-sm font-semibold">{name ?? t.header.yourAccount}</p>
             {email && <p className="truncate font-mono text-xs text-mute">{email}</p>}
           </div>
           <ul>
             <li>
               <Link href={ROUTES.accountOrders} onClick={() => setOpen(false)} className={itemClass}>
-                Đơn của tôi
+                {t.common.myOrders}
               </Link>
             </li>
             <li>
               <Link href={ROUTES.orderLookup} onClick={() => setOpen(false)} className={itemClass}>
-                Tra cứu đơn bằng mã
+                {t.header.trackByCode}
               </Link>
             </li>
             {isStaff && (
               <li>
                 <Link href={ROUTES.adminOrders} onClick={() => setOpen(false)} className={itemClass}>
-                  Trang quản trị
+                  {t.header.adminSite}
                 </Link>
               </li>
             )}
@@ -101,7 +103,7 @@ export function AccountMenu({
           {/* Form gửi kiểu thường (không qua router): trang chủ tải lại hoàn toàn sau khi đăng xuất. */}
           <form action={ROUTES.authSignOut} method="post" className="border-t border-rule">
             <button type="submit" className={`${itemClass} font-semibold`}>
-              Đăng xuất
+              {t.common.signOut}
             </button>
           </form>
         </div>

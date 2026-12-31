@@ -3,7 +3,8 @@ import "server-only";
 import { cache } from "react";
 
 import { ROUTES } from "@/constants/routes";
-import { USER_ROLE_LABELS, USER_ROLES, USER_STATUSES, type UserRole, type UserSortOption } from "@/constants/users";
+import { USER_ROLES, USER_STATUSES, type UserRole, type UserSortOption } from "@/constants/users";
+import type { ErrorText } from "@/i18n/types";
 import { isStaffRole, requireStaff, type SessionProfile } from "@/lib/auth/session";
 import type { User } from "@/models/user.model";
 import {
@@ -48,11 +49,11 @@ export type UserActionErrorCode = "bad_request" | "forbidden" | "not_found" | "c
 
 export type UserActionResult<T = UserDetailDto> =
   | { ok: true; data: T }
-  | { ok: false; code: UserActionErrorCode; error: string };
+  | { ok: false; code: UserActionErrorCode; error: ErrorText };
 
-const fail = (code: UserActionErrorCode, error: string) => ({ ok: false, code, error }) as const;
+const fail = (code: UserActionErrorCode, error: ErrorText) => ({ ok: false, code, error }) as const;
 
-const NOT_FOUND = fail("not_found", "Không tìm thấy người dùng này.");
+const NOT_FOUND = fail("not_found", (t) => t.user.notFound);
 
 /** Đọc lại sau khi ghi để trả về trạng thái mới nhất (status "locked" do view tính từ auth.users). */
 async function reload(id: string): Promise<UserActionResult> {
@@ -103,9 +104,9 @@ export const userService = {
 
   /** Chỉ quản trị. Không tự đổi vai trò của mình; không hạ quyền quản trị cuối cùng. */
   async changeRole(actor: UserActor, userId: string, role: UserRole): Promise<UserActionResult> {
-    if (actor.role !== "admin") return fail("forbidden", "Chỉ quản trị mới đổi được vai trò người dùng.");
+    if (actor.role !== "admin") return fail("forbidden", (t) => t.user.adminOnly);
     if (actor.id === userId) {
-      return fail("forbidden", "Bạn không thể tự đổi vai trò của chính mình. Nhờ một quản trị khác làm việc này.");
+      return fail("forbidden", (t) => t.user.ownRole);
     }
 
     const user = await userRepository.findById(userId);
@@ -113,10 +114,7 @@ export const userService = {
     if (user.role === role) return { ok: true, data: toUserDetailDto(user) };
 
     if (user.role === "admin" && (await userRepository.countByRole("admin", { excludeId: userId })) === 0) {
-      return fail(
-        "conflict",
-        `Đây là quản trị cuối cùng, không đổi thành ${USER_ROLE_LABELS[role]} được. Hãy cấp quyền quản trị cho người khác trước.`,
-      );
+      return fail("conflict", (t) => t.user.lastAdmin(t.userRoles[role]));
     }
 
     if (!(await userRepository.updateRole(userId, role))) return NOT_FOUND;
@@ -125,13 +123,13 @@ export const userService = {
 
   /** Nhân viên hoặc quản trị. Không tự khóa / mở khóa mình; nhân viên không khóa / mở khóa được quản trị. */
   async setLocked(actor: UserActor, userId: string, locked: boolean): Promise<UserActionResult> {
-    if (!isStaffRole(actor.role)) return fail("forbidden", "Tài khoản của bạn không có quyền khóa / mở khóa người dùng.");
-    if (actor.id === userId) return fail("forbidden", "Bạn không thể tự khóa hoặc mở khóa tài khoản của chính mình.");
+    if (!isStaffRole(actor.role)) return fail("forbidden", (t) => t.user.cannotLock);
+    if (actor.id === userId) return fail("forbidden", (t) => t.user.ownLock);
 
     const user = await userRepository.findById(userId);
     if (!user) return NOT_FOUND;
     if (user.role === "admin" && actor.role !== "admin") {
-      return fail("forbidden", "Nhân viên không khóa / mở khóa được tài khoản quản trị.");
+      return fail("forbidden", (t) => t.user.lockAdmin);
     }
     // Đã đúng trạng thái (vd. bấm hai lần, hoặc người khác vừa làm): không gọi lại.
     if ((user.status === "locked") === locked) return { ok: true, data: toUserDetailDto(user) };
@@ -142,20 +140,20 @@ export const userService = {
 
   /** Nhân viên hoặc quản trị. Supabase Auth gửi link đặt lại mật khẩu tới email của người dùng. */
   async sendPasswordReset(actor: UserActor, userId: string): Promise<UserActionResult<{ email: string }>> {
-    if (!isStaffRole(actor.role)) return fail("forbidden", "Tài khoản của bạn không có quyền gửi email đặt lại mật khẩu.");
+    if (!isStaffRole(actor.role)) return fail("forbidden", (t) => t.user.cannotReset);
 
     const user = await userRepository.findById(userId);
     if (!user) return NOT_FOUND;
     if (!user.email) {
-      return fail("bad_request", "Tài khoản này chưa có email (đăng nhập bằng mã OTP qua số điện thoại) nên không gửi được link đặt lại mật khẩu.");
+      return fail("bad_request", (t) => t.user.noEmail);
     }
     if (user.status === "locked") {
-      return fail("conflict", "Tài khoản đang bị khóa: mở khóa trước rồi mới gửi email đặt lại mật khẩu.");
+      return fail("conflict", (t) => t.user.isLocked);
     }
 
     const result = await userRepository.sendPasswordResetEmail(user.email);
     if (result === "rate_limited") {
-      return fail("rate_limited", "Vừa gửi email cho tài khoản này hoặc đã hết hạn mức gửi email. Thử lại sau ít phút.");
+      return fail("rate_limited", (t) => t.user.emailLimited);
     }
     return { ok: true, data: { email: user.email } };
   },

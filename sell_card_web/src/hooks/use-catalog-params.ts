@@ -1,7 +1,9 @@
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useOptimistic, useTransition } from "react";
 
 import { CATALOG_PARAMS, type CatalogParam } from "@/constants/catalog";
+
+import { usePublicPathname } from "./use-public-pathname";
 
 /**
  * Đọc / đổi bộ lọc của trang danh mục trên URL (?game=pokemon&cond=NM...).
@@ -11,7 +13,7 @@ import { CATALOG_PARAMS, type CatalogParam } from "@/constants/catalog";
  */
 export function useCatalogParams() {
   const router = useRouter();
-  const pathname = usePathname();
+  const pathname = usePublicPathname();
   const searchParams = useSearchParams();
   const [isPending, startTransition] = useTransition();
   const [query, setOptimisticQuery] = useOptimistic(searchParams.toString());

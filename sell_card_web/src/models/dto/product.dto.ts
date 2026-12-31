@@ -20,6 +20,7 @@ import {
   type CardLanguage,
   type ProductType,
 } from "@/constants/products";
+import type { ErrorMessages, ErrorText } from "@/i18n/types";
 import type { Grade } from "@/models/card.model";
 import type { AdminListing, AdminProduct, CardSetOption, InventoryChange, ProductTypeOption } from "@/models/product.model";
 
@@ -106,20 +107,20 @@ export function parseListProductsQuery(params: URLSearchParams): ParseResult<Lis
   const q = params.get(PRODUCT_PARAMS.q)?.trim() || undefined;
 
   const type = params.get(PRODUCT_PARAMS.type) || undefined;
-  if (type !== undefined && !isProductType(type)) return { ok: false, error: `loại không hợp lệ: ${type}` };
+  if (type !== undefined && !isProductType(type)) return { ok: false, error: (t) => t.query.invalid(t.query.type, type) };
 
   const game = params.get(PRODUCT_PARAMS.game) || undefined;
-  if (game !== undefined && !isGameCode(game)) return { ok: false, error: `game không hợp lệ: ${game}` };
+  if (game !== undefined && !isGameCode(game)) return { ok: false, error: (t) => t.query.invalid(t.query.game, game) };
 
   const state = params.get(PRODUCT_PARAMS.state) || undefined;
-  if (state !== undefined && !isProductState(state)) return { ok: false, error: `trạng thái không hợp lệ: ${state}` };
+  if (state !== undefined && !isProductState(state)) return { ok: false, error: (t) => t.query.invalid(t.query.status, state) };
 
   const sort = params.get(PRODUCT_PARAMS.sort) || "newest";
-  if (!isProductSortOption(sort)) return { ok: false, error: `sắp xếp không hợp lệ: ${sort}` };
+  if (!isProductSortOption(sort)) return { ok: false, error: (t) => t.query.invalid(t.query.sort, sort) };
 
   const pageParam = params.get(PRODUCT_PARAMS.page);
   const page = pageParam === null ? 1 : Number(pageParam);
-  if (!Number.isInteger(page) || page < 1) return { ok: false, error: "trang phải là số nguyên từ 1" };
+  if (!Number.isInteger(page) || page < 1) return { ok: false, error: (t) => t.query.fromOne(t.query.page) };
 
   return { ok: true, data: { q, type, game, state, sort, page, limit: PRODUCTS_PAGE_SIZE } };
 }
@@ -172,8 +173,8 @@ export interface StockChangeDto {
   note: string | null;
 }
 
-const fail = (error: string) => ({ ok: false, error }) as const;
-const INVALID_BODY = fail("Dữ liệu gửi lên không hợp lệ.");
+const fail = (error: ErrorText) => ({ ok: false, error }) as const;
+const INVALID_BODY = fail((t) => t.invalidBody);
 
 function asRecord(value: unknown): Record<string, unknown> | null {
   return typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
@@ -181,10 +182,14 @@ function asRecord(value: unknown): Record<string, unknown> | null {
 
 const trimmed = (value: unknown) => (typeof value === "string" ? value.trim().replace(/\s+/g, " ") : "");
 
-function requiredText(value: unknown, label: string, max: number): ParseResult<string> {
+type Field = keyof ErrorMessages["product"]["fields"];
+
+const tooLong = (field: Field, max: number) => fail(({ product }) => product.tooLong(product.fields[field], max));
+
+function requiredText(value: unknown, field: Field, max: number): ParseResult<string> {
   const text = trimmed(value);
-  if (!text) return fail(`Nhập ${label}.`);
-  if (text.length > max) return fail(`${label} dài tối đa ${max} ký tự.`);
+  if (!text) return fail(({ product }) => product.required(product.fields[field]));
+  if (text.length > max) return tooLong(field, max);
   return { ok: true, data: text };
 }
 
@@ -193,17 +198,16 @@ function isAmount(value: unknown, min: number, max: number): value is number {
 }
 
 const isPrice = (value: unknown): value is number => isAmount(value, 1, MAX_PRICE_VND);
-const PRICE_ERROR = "Giá bán phải là số nguyên lớn hơn 0.";
-const COST_ERROR = "Giá vốn phải là số nguyên từ 0, hoặc để trống.";
+const INVALID_PRICE = fail((t) => t.product.priceInvalid);
 
 function parseCost(value: unknown): ParseResult<number | null> {
   if (value === null || value === undefined) return { ok: true, data: null };
-  return isAmount(value, 0, MAX_PRICE_VND) ? { ok: true, data: value } : fail(COST_ERROR);
+  return isAmount(value, 0, MAX_PRICE_VND) ? { ok: true, data: value } : fail((t) => t.product.costInvalid);
 }
 
 function parseCondition(value: unknown): ParseResult<CardCondition | null> {
   if (value === null || value === undefined) return { ok: true, data: null };
-  return typeof value === "string" && isCardCondition(value) ? { ok: true, data: value } : fail("Tình trạng thẻ không hợp lệ.");
+  return typeof value === "string" && isCardCondition(value) ? { ok: true, data: value } : fail((t) => t.product.conditionInvalid);
 }
 
 /** Ngày có thật dạng YYYY-MM-DD (2026-02-30 bị loại). */
@@ -216,10 +220,10 @@ function parseNewSet(value: unknown): ParseResult<NewSetDto> {
   const set = asRecord(value);
   if (!set) return INVALID_BODY;
   const game = trimmed(set.game);
-  if (!isGameCode(game)) return fail("Chọn game của set mới.");
-  const code = requiredText(set.code, "mã set", 20);
+  if (!isGameCode(game)) return fail((t) => t.product.chooseGame);
+  const code = requiredText(set.code, "setCode", 20);
   if (!code.ok) return code;
-  const name = requiredText(set.name, "tên set", 150);
+  const name = requiredText(set.name, "setName", 150);
   if (!name.ok) return name;
   const releaseDate = parseReleaseDate(set.releaseDate);
   if (!releaseDate.ok) return releaseDate;
@@ -229,7 +233,7 @@ function parseNewSet(value: unknown): ParseResult<NewSetDto> {
 /** Ngày phát hành bỏ trống nghĩa là đã phát hành (không phải hàng đặt trước). */
 function parseReleaseDate(value: unknown): ParseResult<string | null> {
   const date = trimmed(value) || null;
-  return date && !isIsoDate(date) ? fail("Ngày phát hành không hợp lệ.") : { ok: true, data: date };
+  return date && !isIsoDate(date) ? fail((t) => t.product.releaseDateInvalid) : { ok: true, data: date };
 }
 
 export interface UpdateSetDto {
@@ -241,7 +245,7 @@ export interface UpdateSetDto {
 export function parseUpdateSet(input: unknown): ParseResult<UpdateSetDto> {
   const body = asRecord(input);
   if (!body) return INVALID_BODY;
-  const name = requiredText(body.name, "tên set", 150);
+  const name = requiredText(body.name, "setName", 150);
   if (!name.ok) return name;
   const releaseDate = parseReleaseDate(body.releaseDate);
   if (!releaseDate.ok) return releaseDate;
@@ -253,9 +257,9 @@ export function parseProductInfo(input: unknown): ParseResult<ProductInfoDto> {
   const body = asRecord(input);
   if (!body) return INVALID_BODY;
 
-  const typeCode = requiredText(body.typeCode, "loại sản phẩm", 30);
+  const typeCode = requiredText(body.typeCode, "type", 30);
   if (!typeCode.ok) return typeCode;
-  const name = requiredText(body.name, "tên sản phẩm", 150);
+  const name = requiredText(body.name, "name", 150);
   if (!name.ok) return name;
 
   let newSet: NewSetDto | null = null;
@@ -265,26 +269,26 @@ export function parseProductInfo(input: unknown): ParseResult<ProductInfoDto> {
     newSet = parsed.data;
   }
   const setId = body.setId ?? null;
-  if (setId !== null && !isAmount(setId, 1, 2_147_483_647)) return fail("Set không hợp lệ.");
+  if (setId !== null && !isAmount(setId, 1, 2_147_483_647)) return fail((t) => t.product.setInvalid);
 
   const number = trimmed(body.number) || null;
-  if (number && number.length > 30) return fail("Số thứ tự dài tối đa 30 ký tự.");
+  if (number && number.length > 30) return tooLong("number", 30);
   const rarity = trimmed(body.rarity) || null;
-  if (rarity && rarity.length > 50) return fail("Độ hiếm dài tối đa 50 ký tự.");
+  if (rarity && rarity.length > 50) return tooLong("rarity", 50);
 
   const language = trimmed(body.language) || "EN";
-  if (!isCardLanguage(language)) return fail("Ngôn ngữ không hợp lệ.");
+  if (!isCardLanguage(language)) return fail((t) => t.product.languageInvalid);
   const finish = trimmed(body.finish) || "normal";
-  if (!isCardFinish(finish)) return fail("Kiểu in không hợp lệ.");
+  if (!isCardFinish(finish)) return fail((t) => t.product.finishInvalid);
 
   let grade: Grade | null = null;
   const rawGrade = asRecord(body.grade);
   if (rawGrade) {
     const company = trimmed(rawGrade.company);
-    if (!isGradingCompany(company)) return fail("Chọn hãng chấm điểm.");
+    if (!isGradingCompany(company)) return fail((t) => t.product.chooseGrader);
     const score = trimmed(rawGrade.score).replace(",", ".");
-    if (!/^(10|[1-9](\.5)?)$/.test(score)) return fail("Điểm phải từ 1 đến 10, ví dụ 10 hoặc 9.5.");
-    const certNumber = requiredText(rawGrade.certNumber, "số chứng nhận", 30);
+    if (!/^(10|[1-9](\.5)?)$/.test(score)) return fail((t) => t.product.gradeInvalid);
+    const certNumber = requiredText(rawGrade.certNumber, "certificate", 30);
     if (!certNumber.ok) return certNumber;
     grade = { company, score, certNumber: certNumber.data };
   }
@@ -312,16 +316,16 @@ export function parseCreateProduct(input: unknown): ParseResult<CreateProductDto
   if (!info.ok) return info;
 
   const rows = asRecord(input)?.listings;
-  if (!Array.isArray(rows) || rows.length === 0) return fail("Nhập giá bán cho ít nhất một lựa chọn.");
+  if (!Array.isArray(rows) || rows.length === 0) return fail((t) => t.product.needPrice);
   const listings: NewListingDto[] = [];
   for (const item of rows) {
     const row = asRecord(item);
     if (!row) return INVALID_BODY;
     const condition = parseCondition(row.condition);
     if (!condition.ok) return condition;
-    if (listings.some((listing) => listing.condition === condition.data)) return fail("Mỗi tình trạng chỉ nhập một dòng.");
-    if (!isPrice(row.priceVnd)) return fail(PRICE_ERROR);
-    if (!isAmount(row.stock, 0, MAX_STOCK_CHANGE)) return fail("Số lượng phải là số nguyên từ 0.");
+    if (listings.some((listing) => listing.condition === condition.data)) return fail((t) => t.product.duplicateCondition);
+    if (!isPrice(row.priceVnd)) return INVALID_PRICE;
+    if (!isAmount(row.stock, 0, MAX_STOCK_CHANGE)) return fail((t) => t.product.stockInvalid);
     const cost = parseCost(row.unitCostVnd);
     if (!cost.ok) return cost;
     listings.push({ condition: condition.data, priceVnd: row.priceVnd, stock: row.stock, unitCostVnd: cost.data });
@@ -341,7 +345,7 @@ export function parseSaveListing(input: unknown): ParseResult<SaveListingDto> {
   if (!body || typeof body.isActive !== "boolean") return INVALID_BODY;
   const condition = parseCondition(body.condition);
   if (!condition.ok) return condition;
-  if (!isPrice(body.priceVnd)) return fail(PRICE_ERROR);
+  if (!isPrice(body.priceVnd)) return INVALID_PRICE;
   return { ok: true, data: { condition: condition.data, priceVnd: body.priceVnd, isActive: body.isActive } };
 }
 
@@ -352,12 +356,12 @@ export function parseStockChange(input: unknown): ParseResult<StockChangeDto> {
   const { type, quantity } = body;
   if (type !== "purchase" && type !== "adjustment") return INVALID_BODY;
   const min = type === "purchase" ? 1 : -MAX_STOCK_CHANGE;
-  if (!isAmount(quantity, min, MAX_STOCK_CHANGE) || quantity === 0) return fail("Số lượng phải là số nguyên từ 1.");
+  if (!isAmount(quantity, min, MAX_STOCK_CHANGE) || quantity === 0) return fail((t) => t.product.quantityInvalid);
   const cost = parseCost(type === "purchase" ? body.unitCostVnd : null);
   if (!cost.ok) return cost;
   const note = trimmed(body.note);
-  if (note.length > 300) return fail("Ghi chú dài tối đa 300 ký tự.");
+  if (note.length > 300) return tooLong("note", 300);
   // Kiểm kho lệch thì phải biết vì sao (mất, hỏng, đếm nhầm).
-  if (type === "adjustment" && !note) return fail("Nhập lý do điều chỉnh kho.");
+  if (type === "adjustment" && !note) return fail((t) => t.product.adjustReasonMissing);
   return { ok: true, data: { listingId: body.listingId, type, quantity, unitCostVnd: cost.data, note: note || null } };
 }

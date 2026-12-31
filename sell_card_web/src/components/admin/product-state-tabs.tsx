@@ -1,19 +1,21 @@
 import Link from "next/link";
 
-import { PRODUCT_PARAMS, PRODUCT_STATE_LABELS, PRODUCT_STATES, type ProductState } from "@/constants/admin-products";
+import { useAdminMessages } from "#i18n";
+import { PRODUCT_PARAMS, PRODUCT_STATES, type ProductState } from "@/constants/admin-products";
 import { ROUTES } from "@/constants/routes";
 import { cx } from "@/lib/format";
 import type { ProductStatsDto } from "@/models/dto/product.dto";
 
 // Lọc nhanh kèm số sản phẩm. "Hết hàng" / "sắp hết" là việc cần nhập thêm.
 export function ProductStateTabs({ stats, state }: { stats: ProductStatsDto; state?: ProductState }) {
+  const { admin } = useAdminMessages();
   const tabs: Array<{ label: string; count: number; state?: ProductState }> = [
-    { label: "Tất cả", count: stats.total },
-    ...PRODUCT_STATES.map((value) => ({ label: PRODUCT_STATE_LABELS[value], count: stats.byState[value], state: value })),
+    { label: admin.all, count: stats.total },
+    ...PRODUCT_STATES.map((value) => ({ label: admin.products.states[value], count: stats.byState[value], state: value })),
   ];
 
   return (
-    <nav aria-label="Lọc theo trạng thái" className="overflow-hidden border-b border-rule">
+    <nav aria-label={admin.filterByStatus} className="overflow-hidden border-b border-rule">
       <ul className="-mr-px -mb-px grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5">
         {tabs.map((tab) => (
           <li key={tab.label} className="border-r border-b border-rule">

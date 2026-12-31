@@ -1,10 +1,11 @@
 import type { NextRequest } from "next/server";
 
 import { assertAdmin, assertStaff } from "@/lib/auth/session";
+import { errorResponse } from "@/lib/error-response";
 import { parseUpdateUserInput } from "@/models/dto/user.dto";
 import { userService } from "@/services/user.service";
 
-import { badRequest, serverError, toResponse } from "../_lib/respond";
+import { serverError, toResponse } from "../_lib/respond";
 
 // PATCH /api/admin/users/:id
 //   body { role: "staff" }   -> đổi vai trò (chỉ quản trị)
@@ -15,7 +16,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   const { id } = await params;
   const body: unknown = await request.json().catch(() => null);
   const input = parseUpdateUserInput(body);
-  if (!input.ok) return badRequest(input.error);
+  if (!input.ok) return errorResponse(input.error, 400);
 
   if (input.data.action === "role") {
     const { role } = input.data;
@@ -24,7 +25,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       if (!auth.ok) return auth.response;
       return toResponse(await userService.changeRole(auth.profile, id, role));
     } catch (error) {
-      return serverError("Không đổi được vai trò", error);
+      return serverError("đổi vai trò", error, (t) => t.user.roleFailed);
     }
   }
 
@@ -34,6 +35,6 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     if (!auth.ok) return auth.response;
     return toResponse(await userService.setLocked(auth.profile, id, locked));
   } catch (error) {
-    return serverError(locked ? "Không khóa được tài khoản" : "Không mở khóa được tài khoản", error);
+    return serverError("khóa / mở khóa", error, (t) => (locked ? t.user.lockFailed : t.user.unlockFailed));
   }
 }

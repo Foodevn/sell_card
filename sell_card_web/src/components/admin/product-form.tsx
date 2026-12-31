@@ -3,16 +3,14 @@
 import { useRouter } from "next/navigation";
 import { useId, useState, useTransition, type FormEvent, type ReactNode } from "react";
 
+import { useAdminMessages } from "#i18n";
 import { FormNotice } from "@/components/ui/form-notice";
 import { CARD_CONDITION_LABELS, CARD_CONDITIONS, type CardCondition } from "@/constants/card-conditions";
 import { GAME_CODES, GAME_LABELS, type GameCode } from "@/constants/games";
 import {
-  CARD_FINISH_LABELS,
   CARD_FINISHES,
-  CARD_LANGUAGE_LABELS,
   CARD_LANGUAGES,
   GRADING_COMPANIES,
-  PRODUCT_TYPE_LABELS,
   PRODUCT_TYPES,
   type CardFinish,
   type CardLanguage,
@@ -20,7 +18,8 @@ import {
 } from "@/constants/products";
 import { ROUTES } from "@/constants/routes";
 import { useAdminProductActions } from "@/hooks/use-admin-product-actions";
-import { formatDate } from "@/lib/format";
+import type { AdminMessages } from "@/i18n/types";
+import { typeName } from "@/lib/card";
 import { parseVndInput } from "@/lib/validation";
 import type { AdminProductDto, NewListingDto, ProductFormOptionsDto, ProductInfoDto } from "@/models/dto/product.dto";
 
@@ -50,25 +49,32 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 }
 
 /** Đọc các dòng giá; bỏ qua tình trạng để trống cả giá lẫn số lượng. Trả về câu lỗi nếu nhập thiếu. */
-function readListings(data: FormData, conditions: Array<CardCondition | null>, graded: boolean): NewListingDto[] | string {
+function readListings(
+  data: FormData,
+  conditions: Array<CardCondition | null>,
+  graded: boolean,
+  { admin }: AdminMessages,
+): NewListingDto[] | string {
+  const errors = admin.product;
   const listings: NewListingDto[] = [];
   for (const condition of conditions) {
     const text = (name: string) => String(data.get(`${name}-${condition ?? "one"}`) ?? "").trim();
-    const where = condition ? ` của ${condition}` : "";
     if (!text("price") && !text("stock") && !text("cost")) continue;
     const priceVnd = parseVndInput(text("price"));
-    if (!priceVnd) return `Nhập giá bán${where}, ví dụ 350.000.`;
+    if (!priceVnd) return errors.priceInvalid(condition);
     const stock = text("stock") ? parseVndInput(text("stock")) : 0;
-    if (stock === null) return `Số lượng${where} phải là số nguyên từ 0.`;
-    if (graded && stock > 1) return "Mỗi số chứng nhận là một thẻ duy nhất: số lượng tối đa 1. Thẻ khác thì thêm sản phẩm khác.";
+    if (stock === null) return errors.stockInvalid(condition);
+    if (graded && stock > 1) return errors.slabSingle;
     const unitCostVnd = text("cost") ? parseVndInput(text("cost")) : null;
-    if (text("cost") && unitCostVnd === null) return `Giá vốn${where} phải là số, ví dụ 250.000.`;
+    if (text("cost") && unitCostVnd === null) return errors.costInvalid(condition);
     listings.push({ condition, priceVnd, stock, unitCostVnd });
   }
-  return listings.length > 0 ? listings : "Nhập giá bán cho ít nhất một lựa chọn.";
+  return listings.length > 0 ? listings : errors.needPrice;
 }
 
 export function ProductForm({ options, product }: { options: ProductFormOptionsDto; product?: AdminProductDto }) {
+  const t = useAdminMessages();
+  const label = t.admin.product;
   const actions = useAdminProductActions();
   const router = useRouter();
   const rarityListId = useId();
@@ -110,7 +116,7 @@ export function ProductForm({ options, product }: { options: ProductFormOptionsD
           : null,
     };
 
-    const listings = product ? [] : readListings(data, conditions, category === "graded");
+    const listings = product ? [] : readListings(data, conditions, category === "graded", t);
     if (typeof listings === "string") {
       setNotice({ message: listings, tone: "error" });
       return;
@@ -121,7 +127,7 @@ export function ProductForm({ options, product }: { options: ProductFormOptionsD
       if (product) {
         const result = await actions.updateInfo(product.id, info);
         startTransition(() => {
-          setNotice(result.ok ? { message: "Đã lưu thông tin.", tone: "success" } : { message: result.error, tone: "error" });
+          setNotice(result.ok ? { message: label.savedInfo, tone: "success" } : { message: result.error, tone: "error" });
           if (result.ok) router.refresh();
         });
         return;
@@ -142,17 +148,17 @@ export function ProductForm({ options, product }: { options: ProductFormOptionsD
 
   return (
     <form onSubmit={onSubmit}>
-      <Section title="Thông tin">
-        <Field label="Loại sản phẩm">
+      <Section title={label.info}>
+        <Field label={label.type}>
           <select value={typeCode} onChange={(event) => setTypeCode(event.target.value)} className={fieldClass}>
             {PRODUCT_TYPES.map((group) => {
               const items = types.filter((type) => type.category === group);
               return (
                 items.length > 0 && (
-                  <optgroup key={group} label={PRODUCT_TYPE_LABELS[group]}>
+                  <optgroup key={group} label={t.productTypes[group]}>
                     {items.map((type) => (
                       <option key={type.code} value={type.code}>
-                        {type.name}
+                        {typeName(type.code, type.name, t)}
                       </option>
                     ))}
                   </optgroup>
@@ -161,13 +167,13 @@ export function ProductForm({ options, product }: { options: ProductFormOptionsD
             })}
           </select>
         </Field>
-        <Field label={isCard ? "Tên lá bài" : "Tên sản phẩm"}>
+        <Field label={isCard ? label.cardName : label.productName}>
           <input name="name" required maxLength={150} defaultValue={product?.name} autoComplete="off" className={fieldClass} />
         </Field>
 
         {hasSet && (
           <>
-            <Field label="Game">
+            <Field label={label.game}>
               <select
                 value={game}
                 onChange={(event) => {
@@ -183,29 +189,29 @@ export function ProductForm({ options, product }: { options: ProductFormOptionsD
                 ))}
               </select>
             </Field>
-            <Field label="Set">
+            <Field label={label.set}>
               <select required value={setId} onChange={(event) => setSetId(event.target.value)} className={fieldClass}>
-                <option value="">Chọn set</option>
-                <option value={NEW_SET}>+ Thêm set mới</option>
+                <option value="">{label.chooseSet}</option>
+                <option value={NEW_SET}>{label.addSet}</option>
                 {options.sets
                   .filter((set) => set.game === game)
                   .map((set) => (
                     <option key={set.id} value={set.id}>
                       {set.code} · {set.name}
-                      {set.releaseDate && ` (${formatDate(set.releaseDate)})`}
+                      {set.releaseDate && ` (${t.format.date(set.releaseDate)})`}
                     </option>
                   ))}
               </select>
             </Field>
             {setId === NEW_SET && (
               <>
-                <Field label="Mã set mới">
+                <Field label={label.newSetCode}>
                   <input name="setCode" required maxLength={20} placeholder="SV09" autoComplete="off" className={fieldClass} />
                 </Field>
-                <Field label="Tên set mới">
+                <Field label={label.newSetName}>
                   <input name="setName" required maxLength={150} autoComplete="off" className={fieldClass} />
                 </Field>
-                <Field label="Ngày phát hành" hint="Ngày sau hôm nay: mọi sản phẩm của set hiện là đặt trước (pre-order).">
+                <Field label={label.releaseDate} hint={label.releaseHint}>
                   <input name="releaseDate" type="date" className={fieldClass} />
                 </Field>
               </>
@@ -215,7 +221,7 @@ export function ProductForm({ options, product }: { options: ProductFormOptionsD
 
         {isCard && (
           <>
-            <Field label="Số thứ tự">
+            <Field label={label.number}>
               <input
                 name="number"
                 required
@@ -226,7 +232,7 @@ export function ProductForm({ options, product }: { options: ProductFormOptionsD
                 className={fieldClass}
               />
             </Field>
-            <Field label="Độ hiếm">
+            <Field label={label.rarity}>
               <input
                 name="rarity"
                 required
@@ -242,11 +248,11 @@ export function ProductForm({ options, product }: { options: ProductFormOptionsD
                 <option key={rarity} value={rarity} />
               ))}
             </datalist>
-            <Field label="Kiểu in">
+            <Field label={label.finish}>
               <select name="finish" defaultValue={product?.finish} className={fieldClass}>
                 {CARD_FINISHES.map((finish) => (
                   <option key={finish} value={finish}>
-                    {CARD_FINISH_LABELS[finish]}
+                    {t.cardFinishes[finish]}
                   </option>
                 ))}
               </select>
@@ -255,11 +261,11 @@ export function ProductForm({ options, product }: { options: ProductFormOptionsD
         )}
 
         {hasSet && (
-          <Field label="Ngôn ngữ">
+          <Field label={label.language}>
             <select name="language" defaultValue={product?.language} className={fieldClass}>
               {CARD_LANGUAGES.map((language) => (
                 <option key={language} value={language}>
-                  {CARD_LANGUAGE_LABELS[language]}
+                  {t.cardLanguages[language]}
                 </option>
               ))}
             </select>
@@ -274,26 +280,26 @@ export function ProductForm({ options, product }: { options: ProductFormOptionsD
       </Section>
 
       {category === "graded" && (
-        <Section title="Chấm điểm">
-          <Field label="Hãng chấm">
+        <Section title={label.grading}>
+          <Field label={label.grader}>
             <select name="gradeCompany" defaultValue={product?.grade?.company} className={fieldClass}>
               {GRADING_COMPANIES.map((company) => (
                 <option key={company}>{company}</option>
               ))}
             </select>
           </Field>
-          <Field label="Điểm">
+          <Field label={label.grade}>
             <input
               name="gradeScore"
               required
               inputMode="decimal"
               defaultValue={product?.grade?.score}
-              placeholder="10 hoặc 9.5"
+              placeholder={label.gradeExample}
               autoComplete="off"
               className={fieldClass}
             />
           </Field>
-          <Field label="Số chứng nhận">
+          <Field label={label.certificate}>
             <input
               name="certNumber"
               required
@@ -309,16 +315,16 @@ export function ProductForm({ options, product }: { options: ProductFormOptionsD
       {!product && (
         <section aria-labelledby="new-listings-title" className="border-b border-rule py-5">
           <h2 id="new-listings-title" className="px-4 text-lg font-bold sm:px-6">
-            Giá và số lượng nhập
+            {label.openingStock}
           </h2>
           <p className="px-4 pt-1 pb-3 text-sm text-mute sm:px-6">
-            {category === "single" && "Chỉ điền tình trạng shop có bán, để trống các dòng còn lại. "}
-            {category === "graded" && "Mỗi số chứng nhận là một thẻ duy nhất nên số lượng là 1. "}
-            Giá vốn không bắt buộc và khách không thấy.
+            {category === "single" && `${label.openingHintSingle} `}
+            {category === "graded" && `${label.openingHintGraded} `}
+            {label.openingHint}
           </p>
           {conditions.map((condition) => {
             const key = condition ?? "one";
-            const label = condition ? ` ${condition}` : "";
+            const suffix = condition ? ` ${condition}` : "";
             return (
               <div key={key} className="grid grid-cols-2 gap-3 px-4 py-2 sm:grid-cols-[10rem_repeat(3,minmax(0,1fr))] sm:items-end sm:px-6">
                 <p className="text-sm max-sm:col-span-2 sm:pb-3">
@@ -328,12 +334,12 @@ export function ProductForm({ options, product }: { options: ProductFormOptionsD
                       <span className="text-xs text-mute">{CARD_CONDITION_LABELS[condition]}</span>
                     </>
                   ) : (
-                    "Một lựa chọn"
+                    label.oneOption
                   )}
                 </p>
-                <input name={`price-${key}`} aria-label={`Giá bán${label}`} placeholder="Giá bán (đ)" inputMode="numeric" autoComplete="off" className={fieldClass} />
-                <input name={`stock-${key}`} aria-label={`Số lượng${label}`} placeholder="Số lượng" inputMode="numeric" autoComplete="off" className={fieldClass} />
-                <input name={`cost-${key}`} aria-label={`Giá vốn${label}`} placeholder="Giá vốn (đ)" inputMode="numeric" autoComplete="off" className={fieldClass} />
+                <input name={`price-${key}`} aria-label={`${label.price}${suffix}`} placeholder={label.priceUnit} inputMode="numeric" autoComplete="off" className={fieldClass} />
+                <input name={`stock-${key}`} aria-label={`${label.quantity}${suffix}`} placeholder={label.quantity} inputMode="numeric" autoComplete="off" className={fieldClass} />
+                <input name={`cost-${key}`} aria-label={`${label.cost}${suffix}`} placeholder={label.costUnit} inputMode="numeric" autoComplete="off" className={fieldClass} />
               </div>
             );
           })}
@@ -343,7 +349,7 @@ export function ProductForm({ options, product }: { options: ProductFormOptionsD
       <div className="flex flex-col gap-3 px-4 py-5 sm:px-6">
         <FormNotice message={notice?.message ?? null} tone={notice?.tone} />
         <button type="submit" disabled={pending} className="btn-primary min-h-11 w-full sm:w-fit">
-          {pending ? "Đang lưu…" : product ? "Lưu thông tin" : "Thêm sản phẩm"}
+          {pending ? t.admin.saving : product ? label.saveInfo : label.add}
         </button>
       </div>
     </form>

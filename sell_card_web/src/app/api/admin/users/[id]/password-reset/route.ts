@@ -14,6 +14,6 @@ export async function POST(_request: NextRequest, { params }: { params: Promise<
     if (!auth.ok) return auth.response;
     return toResponse(await userService.sendPasswordReset(auth.profile, id));
   } catch (error) {
-    return serverError("Không gửi được email đặt lại mật khẩu", error);
+    return serverError("gửi email đặt lại mật khẩu", error, (t) => t.user.resetFailed);
   }
 }

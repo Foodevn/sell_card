@@ -1,17 +1,19 @@
 import Link from "next/link";
 
+import { useMessages } from "#i18n";
 import { CardArt } from "@/components/card/card-art";
 import { Badge } from "@/components/ui/badge";
 import { GameDot } from "@/components/ui/game-dot";
 import { ROUTES } from "@/constants/routes";
 import { cardSpecLine } from "@/lib/card";
-import { cx, formatMonthShort, formatVnd } from "@/lib/format";
+import { cx } from "@/lib/format";
 import type { PriceMoverDto } from "@/models/dto/card.dto";
 
 // Biến động giá 6 tháng, tính từ lịch sử giá: một cột tăng, một cột giảm, mỗi dòng có hạng, ảnh nhỏ, giá, %.
 // Không dùng xanh / đỏ (đã dành cho còn hàng / hết hàng): hướng giá thể hiện bằng mũi tên và chữ.
 
 function MoverRow({ mover, rank }: { mover: PriceMoverDto; rank: number }) {
+  const t = useMessages();
   const { card, changePercent } = mover;
   const rising = changePercent > 0;
 
@@ -34,15 +36,15 @@ function MoverRow({ mover, rank }: { mover: PriceMoverDto; rank: number }) {
           <span className="flex min-w-0 items-center gap-1.5 font-mono text-xs text-mute">
             <GameDot game={card.game} />
             <span translate="no" className="truncate">
-              {[cardSpecLine(card), card.grade && `${card.grade.company} ${card.grade.score}`].filter(Boolean).join(" · ")}
+              {[cardSpecLine(card, t), card.grade && `${card.grade.company} ${card.grade.score}`].filter(Boolean).join(" · ")}
             </span>
           </span>
         </span>
         <span className="flex flex-col items-end gap-1">
-          <span className="tabular font-bold whitespace-nowrap">{formatVnd(card.priceVnd)}</span>
+          <span className="tabular font-bold whitespace-nowrap">{t.format.vnd(card.priceVnd)}</span>
           <Badge tone={rising ? "accent" : "neutral"}>
             <span aria-hidden="true">{rising ? "▲" : "▼"}</span>
-            <span className="sr-only">{rising ? "tăng" : "giảm"}</span>
+            <span className="sr-only">{rising ? t.home.up : t.home.down}</span>
             {Math.abs(changePercent)}%
           </Badge>
         </span>
@@ -62,13 +64,14 @@ function MoverColumn({
   movers: PriceMoverDto[];
   className?: string;
 }) {
+  const t = useMessages();
   return (
     <div className={cx("flex flex-col", className)}>
       <h3 id={id} className="border-b border-rule px-4 py-3 font-semibold sm:px-6">
         {title}
       </h3>
       {movers.length === 0 ? (
-        <p className="px-4 py-8 text-sm text-mute sm:px-6">Chưa có sản phẩm nào.</p>
+        <p className="px-4 py-8 text-sm text-mute sm:px-6">{t.common.noProducts}</p>
       ) : (
         <ol aria-labelledby={id}>
           {movers.map((mover, index) => (
@@ -81,6 +84,7 @@ function MoverColumn({
 }
 
 export function PriceMovers({ rising, falling }: { rising: PriceMoverDto[]; falling: PriceMoverDto[] }) {
+  const t = useMessages();
   const fromMonth = rising[0]?.fromMonth ?? falling[0]?.fromMonth;
   if (!fromMonth) return null;
 
@@ -90,16 +94,16 @@ export function PriceMovers({ rising, falling }: { rising: PriceMoverDto[]; fall
         <h2 id="movers-title" className="font-pixel text-3xl leading-none sm:text-4xl">
           PRICE WATCH
         </h2>
-        <p className="font-mono text-sm text-mute">Biến động giá từ {formatMonthShort(fromMonth)} đến nay</p>
+        <p className="font-mono text-sm text-mute">{t.home.priceChangesSince(t.format.monthShort(fromMonth))}</p>
       </div>
       <div className="grid md:grid-cols-2">
         <MoverColumn
           id="movers-up"
-          title="Tăng giá mạnh"
+          title={t.home.rising}
           movers={rising}
           className="border-rule max-md:border-b md:border-r"
         />
-        <MoverColumn id="movers-down" title="Đang giảm giá" movers={falling} />
+        <MoverColumn id="movers-down" title={t.home.falling} movers={falling} />
       </div>
     </section>
   );

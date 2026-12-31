@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import { useMessages } from "#i18n";
 import { ChevronLeftIcon, ChevronRightIcon } from "@/components/ui/icons";
 import { cx } from "@/lib/format";
 
@@ -40,17 +41,18 @@ export function Pagination({
   page: number;
   pageCount: number;
 }) {
+  const t = useMessages();
   if (pageCount <= 1) return null;
 
   const prev = page > 1 ? pageHref(basePath, params, page - 1) : null;
   const next = page < pageCount ? pageHref(basePath, params, page + 1) : null;
 
   return (
-    <nav aria-label="Phân trang" className="flex items-stretch border-b border-rule">
+    <nav aria-label={t.pagination.label} className="flex items-stretch border-b border-rule">
       {prev ? (
         <Link href={prev} rel="prev" className={cx(cell, "grid-flow-col gap-1 border-r border-rule hover:bg-cell")}>
           <ChevronLeftIcon />
-          <span className="max-sm:sr-only">Trang trước</span>
+          <span className="max-sm:sr-only">{t.pagination.previous}</span>
         </Link>
       ) : (
         <span aria-hidden="true" className={cx(cell, "border-r border-rule text-rule")}>
@@ -68,12 +70,12 @@ export function Pagination({
             <li key={item} className="border-r border-rule">
               {item === page ? (
                 <span aria-current="page" className={cx(cell, "bg-ink font-semibold text-white")}>
-                  <span className="sr-only">Trang </span>
+                  <span className="sr-only">{t.pagination.page} </span>
                   {item}
                 </span>
               ) : (
                 <Link href={pageHref(basePath, params, item)} className={cx(cell, "tabular hover:bg-cell")}>
-                  <span className="sr-only">Trang </span>
+                  <span className="sr-only">{t.pagination.page} </span>
                   {item}
                 </Link>
               )}
@@ -84,7 +86,7 @@ export function Pagination({
 
       {next ? (
         <Link href={next} rel="next" className={cx(cell, "grid-flow-col gap-1 border-l border-rule hover:bg-cell")}>
-          <span className="max-sm:sr-only">Trang sau</span>
+          <span className="max-sm:sr-only">{t.pagination.next}</span>
           <ChevronRightIcon />
         </Link>
       ) : (

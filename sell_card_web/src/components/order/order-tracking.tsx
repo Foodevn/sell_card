@@ -1,13 +1,14 @@
 import type { ReactNode } from "react";
 
+import { useMessages } from "#i18n";
 import { OrderStatusBadge, PaymentStatusBadge } from "@/components/order/order-badges";
 import { OrderItemList, OrderTotals } from "@/components/order/order-items";
 import { OrderProgress } from "@/components/order/order-progress";
 import { PreorderNote } from "@/components/order/preorder-note";
 import { OrderTimeline } from "@/components/order/order-timeline";
 import { CopyButton } from "@/components/ui/copy-button";
-import { PAYMENT_METHODS, SHIPPING_METHOD_LABELS } from "@/constants/checkout";
-import { formatDate, formatDateTime, formatVnd } from "@/lib/format";
+import { SHIPPING_METHOD_LABELS } from "@/constants/checkout";
+import type { Messages } from "@/i18n/types";
 import type { OrderTrackingDto } from "@/models/dto/order.dto";
 
 // Đơn hàng nhìn từ phía khách (trang tra cứu): tiến trình, giao hàng, thanh toán, sản phẩm, lịch sử.
@@ -22,29 +23,32 @@ function Panel({ title, children }: { title: string; children: ReactNode }) {
 }
 
 /** Câu nhắc thanh toán theo cách khách đã chọn. */
-export function paymentHint(order: Pick<OrderTrackingDto, "paymentMethod" | "paymentStatus" | "status" | "totalVnd">): string | null {
+export function paymentHint(
+  order: Pick<OrderTrackingDto, "paymentMethod" | "paymentStatus" | "status" | "totalVnd">,
+  t: Messages,
+): string | null {
   if (order.status === "cancelled" || order.status === "returned") return null;
   if (order.paymentMethod === "cod" && order.paymentStatus === "unpaid") {
-    return `Thanh toán ${formatVnd(order.totalVnd)} cho shipper khi nhận hàng.`;
+    return t.order.payOnDelivery(t.format.vnd(order.totalVnd));
   }
   if (order.paymentMethod === "vietqr" && order.paymentStatus === "unpaid") {
-    return "Shop chưa nhận được chuyển khoản. Đơn chỉ được xử lý sau khi nhận đủ tiền.";
+    return t.order.awaitingTransfer;
   }
   return null;
 }
 
 export function OrderTracking({ order }: { order: OrderTrackingDto }) {
-  const payment = PAYMENT_METHODS.find((method) => method.id === order.paymentMethod)?.label ?? order.paymentMethod;
-  const hint = paymentHint(order);
+  const t = useMessages();
+  const hint = paymentHint(order, t);
 
   return (
     <article aria-labelledby="tracking-title" className="flex flex-col border-t border-rule">
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-rule px-4 py-4 sm:px-6">
         <div>
           <h2 id="tracking-title" className="flex flex-wrap items-center gap-x-2 text-xl font-bold">
-            Đơn <span className="font-mono">{order.code}</span>
+            {t.order.order} <span className="font-mono">{order.code}</span>
           </h2>
-          <p className="tabular font-mono text-xs text-mute">Đặt lúc {formatDateTime(order.createdAt)}</p>
+          <p className="tabular font-mono text-xs text-mute">{t.order.placedAt(t.format.dateTime(order.createdAt))}</p>
         </div>
         <OrderStatusBadge status={order.status} />
       </header>
@@ -55,21 +59,21 @@ export function OrderTracking({ order }: { order: OrderTrackingDto }) {
 
       <div className="grid border-b border-rule md:grid-cols-2">
         <div className="border-rule max-md:border-b md:border-r">
-          <Panel title="Giao hàng">
+          <Panel title={t.order.delivery}>
             <p className="text-sm">
               {SHIPPING_METHOD_LABELS[order.shippingMethod]}
               {order.trackingNumber ? (
                 <>
-                  {" · mã vận đơn "}
+                  {` · ${t.order.trackingNumber} `}
                   <span className="font-mono">{order.trackingNumber}</span>
-                  <CopyButton value={order.trackingNumber} label="mã vận đơn" className="ml-1" />
+                  <CopyButton value={order.trackingNumber} label={t.copy.trackingNumber} className="ml-1" />
                 </>
               ) : (
-                <span className="text-mute"> · chưa có mã vận đơn</span>
+                <span className="text-mute"> · {t.order.noTrackingNumber}</span>
               )}
             </p>
             {order.preorderReleaseDate && (order.status === "pending" || order.status === "packing") && (
-              <PreorderNote>Đơn có hàng đặt trước, shop giao từ {formatDate(order.preorderReleaseDate)}.</PreorderNote>
+              <PreorderNote>{t.order.preorderNote(t.format.date(order.preorderReleaseDate))}</PreorderNote>
             )}
             {order.recipient && (
               <p className="text-sm text-mute">
@@ -79,9 +83,9 @@ export function OrderTracking({ order }: { order: OrderTrackingDto }) {
             )}
           </Panel>
         </div>
-        <Panel title="Thanh toán">
+        <Panel title={t.order.payment}>
           <p className="flex flex-wrap items-center gap-2 text-sm">
-            {payment} <PaymentStatusBadge status={order.paymentStatus} />
+            {t.paymentMethods[order.paymentMethod]} <PaymentStatusBadge status={order.paymentStatus} />
           </p>
           {hint && <p className="text-sm">{hint}</p>}
         </Panel>
@@ -89,7 +93,7 @@ export function OrderTracking({ order }: { order: OrderTrackingDto }) {
 
       <section aria-labelledby="tracking-items">
         <h3 id="tracking-items" className="border-b border-rule px-4 py-3 font-semibold sm:px-6">
-          Sản phẩm
+          {t.order.products}
         </h3>
         <OrderItemList items={order.items} linkTo="shop" />
         <OrderTotals {...order} />
@@ -97,7 +101,7 @@ export function OrderTracking({ order }: { order: OrderTrackingDto }) {
 
       <section aria-labelledby="tracking-history" className="border-t border-rule">
         <h3 id="tracking-history" className="border-b border-rule px-4 py-3 font-semibold sm:px-6">
-          Lịch sử đơn
+          {t.order.history}
         </h3>
         <OrderTimeline events={order.events} />
       </section>

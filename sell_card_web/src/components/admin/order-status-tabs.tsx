@@ -1,19 +1,21 @@
 import Link from "next/link";
 
-import { ORDER_STATUS_LABELS, ORDER_STATUSES, ORDER_PARAMS, type OrderStatus } from "@/constants/orders";
+import { useAdminMessages } from "#i18n";
+import { ORDER_PARAMS, ORDER_STATUSES, type OrderStatus } from "@/constants/orders";
 import { ROUTES } from "@/constants/routes";
 import { cx } from "@/lib/format";
 import type { OrderStatsDto } from "@/models/dto/order.dto";
 
 // Tab theo trạng thái đơn, kèm số đơn. "Chờ xác nhận" và "Đang đóng gói" là việc shop cần làm ngay.
 export function OrderStatusTabs({ stats, status }: { stats: OrderStatsDto; status?: OrderStatus }) {
+  const t = useAdminMessages();
   const tabs: Array<{ label: string; count: number; status?: OrderStatus }> = [
-    { label: "Tất cả", count: stats.total },
-    ...ORDER_STATUSES.map((value) => ({ label: ORDER_STATUS_LABELS[value], count: stats.byStatus[value], status: value })),
+    { label: t.admin.all, count: stats.total },
+    ...ORDER_STATUSES.map((value) => ({ label: t.orderStatuses[value], count: stats.byStatus[value], status: value })),
   ];
 
   return (
-    <nav aria-label="Lọc theo trạng thái" className="overflow-hidden border-b border-rule">
+    <nav aria-label={t.admin.filterByStatus} className="overflow-hidden border-b border-rule">
       <ul className="-mr-px -mb-px grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7">
         {tabs.map((tab) => {
           const href = tab.status ? `${ROUTES.adminOrders}?${ORDER_PARAMS.status}=${tab.status}` : ROUTES.adminOrders;
@@ -32,7 +34,7 @@ export function OrderStatusTabs({ stats, status }: { stats: OrderStatsDto; statu
                 <span className="flex items-center gap-1.5 text-sm text-mute">
                   {needsAction && <span aria-hidden="true" className="tick" />}
                   {tab.label}
-                  {needsAction && <span className="sr-only"> (cần xử lý)</span>}
+                  {needsAction && <span className="sr-only"> {t.admin.orders.needsAction}</span>}
                 </span>
                 <span className="tabular font-mono text-2xl leading-none font-bold">{tab.count}</span>
               </Link>

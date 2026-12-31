@@ -2,6 +2,7 @@ import "server-only";
 
 import { NextResponse, type NextRequest } from "next/server";
 
+import { errorResponse } from "@/lib/error-response";
 import { parseListCardsQuery } from "@/models/dto/card.dto";
 import { cardService } from "@/services/card.service";
 
@@ -12,7 +13,7 @@ export const cardController = {
   async list(request: NextRequest) {
     const query = parseListCardsQuery(request.nextUrl.searchParams);
     if (!query.ok) {
-      return NextResponse.json({ error: query.error }, { status: 400 });
+      return errorResponse(query.error, 400);
     }
 
     const { items, ...meta } = await cardService.listCards(query.data);
@@ -22,7 +23,7 @@ export const cardController = {
   async detail(id: string) {
     const card = await cardService.getCard(id);
     if (!card) {
-      return NextResponse.json({ error: "Không tìm thấy thẻ" }, { status: 404 });
+      return errorResponse((t) => t.card.notFound, 404);
     }
 
     return NextResponse.json({ data: card });

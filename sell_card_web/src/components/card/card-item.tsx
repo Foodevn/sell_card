@@ -1,12 +1,12 @@
 import Link from "next/link";
 
+import { useMessages } from "#i18n";
 import { CardArt } from "@/components/card/card-art";
 import { Badge } from "@/components/ui/badge";
 import { ConditionMeter } from "@/components/ui/condition-meter";
 import { GameDot } from "@/components/ui/game-dot";
 import { ROUTES } from "@/constants/routes";
 import { cardSpecLine } from "@/lib/card";
-import { formatDate, formatVnd } from "@/lib/format";
 import type { CardSummaryDto } from "@/models/dto/card.dto";
 
 interface CardItemProps {
@@ -16,6 +16,7 @@ interface CardItemProps {
 }
 
 function ConditionSlot({ card }: { card: CardSummaryDto }) {
+  const t = useMessages();
   if (card.grade) {
     return (
       <Badge tone="slab" className="self-start">
@@ -23,20 +24,21 @@ function ConditionSlot({ card }: { card: CardSummaryDto }) {
       </Badge>
     );
   }
-  if (card.productType === "sealed") return <span className="font-mono text-xs text-mute">Nguyên seal</span>;
+  if (card.productType === "sealed") return <span className="font-mono text-xs text-mute">{t.card.sealed}</span>;
   if (!card.condition) return null;
 
   const others = card.conditionsInStock - 1;
   return (
     <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
       <ConditionMeter condition={card.condition} />
-      {others > 0 && <span className="text-xs text-mute">+{others} tình trạng</span>}
+      {others > 0 && <span className="text-xs text-mute">{t.card.moreConditions(others)}</span>}
     </span>
   );
 }
 
 // Ô sản phẩm trong lưới: chỉ tên, set, tình trạng, giá (docs/spec.md, "Lưới sản phẩm").
 export function CardItem({ card, priority }: CardItemProps) {
+  const t = useMessages();
   const preorder = card.preorderReleaseDate;
 
   return (
@@ -49,9 +51,9 @@ export function CardItem({ card, priority }: CardItemProps) {
         {(preorder || !card.inStock) && (
           <span className="absolute top-2 left-2">
             {preorder ? (
-              <Badge tone="accent">Pre-order {formatDate(preorder).slice(0, 5)}</Badge>
+              <Badge tone="accent">{t.common.preorderBadge(t.format.dayMonth(preorder))}</Badge>
             ) : (
-              <Badge tone="danger">Hết hàng</Badge>
+              <Badge tone="danger">{t.stock.out}</Badge>
             )}
           </span>
         )}
@@ -61,7 +63,7 @@ export function CardItem({ card, priority }: CardItemProps) {
         <p className="flex items-center gap-1.5 font-mono text-xs text-mute">
           <GameDot game={card.game} />
           <span translate="no" className="truncate">
-            {cardSpecLine(card)}
+            {cardSpecLine(card, t)}
           </span>
         </p>
         <h3 translate="no" className="line-clamp-2 text-[0.9375rem] leading-snug font-semibold group-hover:underline group-hover:underline-offset-2">
@@ -70,7 +72,7 @@ export function CardItem({ card, priority }: CardItemProps) {
         <ConditionSlot card={card} />
       </div>
 
-      <p className="tabular mt-auto text-lg leading-none font-bold">{formatVnd(card.priceVnd)}</p>
+      <p className="tabular mt-auto text-lg leading-none font-bold">{t.format.vnd(card.priceVnd)}</p>
     </Link>
   );
 }

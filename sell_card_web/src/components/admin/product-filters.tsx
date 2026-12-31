@@ -1,9 +1,10 @@
 import Form from "next/form";
 import Link from "next/link";
 
-import { PRODUCT_PARAMS, PRODUCT_SORT_LABELS, PRODUCT_SORT_OPTIONS } from "@/constants/admin-products";
+import { useAdminMessages } from "#i18n";
+import { PRODUCT_PARAMS, PRODUCT_SORT_OPTIONS } from "@/constants/admin-products";
 import { GAME_CODES, GAME_LABELS } from "@/constants/games";
-import { PRODUCT_TYPE_LABELS, PRODUCT_TYPES } from "@/constants/products";
+import { PRODUCT_TYPES } from "@/constants/products";
 import { ROUTES } from "@/constants/routes";
 
 // Bộ lọc sản phẩm: form GET (chạy cả khi chưa tải JavaScript). Giữ nhóm lọc nhanh đang chọn, về trang 1.
@@ -12,6 +13,7 @@ const fieldClass = "min-h-11 w-full border border-rule bg-cell px-3 text-base fo
 const labelClass = "flex flex-col gap-1.5 text-sm font-semibold";
 
 export function ProductFilters({ params }: { params: URLSearchParams }) {
+  const t = useAdminMessages();
   const value = (name: string) => params.get(name) ?? "";
   const state = value(PRODUCT_PARAMS.state);
   const hasFilters = [PRODUCT_PARAMS.q, PRODUCT_PARAMS.type, PRODUCT_PARAMS.game, PRODUCT_PARAMS.state].some(value);
@@ -25,31 +27,31 @@ export function ProductFilters({ params }: { params: URLSearchParams }) {
     >
       {state && <input type="hidden" name={PRODUCT_PARAMS.state} value={state} />}
       <label className={`${labelClass} sm:col-span-3 lg:col-span-1`}>
-        Tìm kiếm
+        {t.admin.search}
         <input
           type="search"
           name={PRODUCT_PARAMS.q}
           defaultValue={value(PRODUCT_PARAMS.q)}
-          placeholder="Tên, mã set, số thẻ, số chứng nhận"
+          placeholder={t.admin.products.searchPlaceholder}
           autoComplete="off"
           className={fieldClass}
         />
       </label>
       <label className={labelClass}>
-        Loại
+        {t.admin.products.type}
         <select name={PRODUCT_PARAMS.type} defaultValue={value(PRODUCT_PARAMS.type)} className={fieldClass}>
-          <option value="">Tất cả</option>
+          <option value="">{t.admin.all}</option>
           {PRODUCT_TYPES.map((type) => (
             <option key={type} value={type}>
-              {PRODUCT_TYPE_LABELS[type]}
+              {t.productTypes[type]}
             </option>
           ))}
         </select>
       </label>
       <label className={labelClass}>
-        Game
+        {t.catalog.game}
         <select name={PRODUCT_PARAMS.game} defaultValue={value(PRODUCT_PARAMS.game)} className={fieldClass}>
-          <option value="">Tất cả</option>
+          <option value="">{t.admin.all}</option>
           {GAME_CODES.map((game) => (
             <option key={game} value={game}>
               {GAME_LABELS[game]}
@@ -58,22 +60,22 @@ export function ProductFilters({ params }: { params: URLSearchParams }) {
         </select>
       </label>
       <label className={labelClass}>
-        Sắp xếp
+        {t.admin.sort}
         <select name={PRODUCT_PARAMS.sort} defaultValue={value(PRODUCT_PARAMS.sort) || "newest"} className={fieldClass}>
           {PRODUCT_SORT_OPTIONS.map((option) => (
             <option key={option} value={option}>
-              {PRODUCT_SORT_LABELS[option]}
+              {t.admin.products.sorts[option]}
             </option>
           ))}
         </select>
       </label>
       <div className="flex gap-2 sm:col-span-3 lg:col-span-1">
         <button type="submit" className="btn-primary min-h-11 flex-1 lg:flex-none">
-          Lọc
+          {t.admin.filter}
         </button>
         {hasFilters && (
           <Link href={ROUTES.adminProducts} className="btn-secondary min-h-11 flex-1 px-4 lg:flex-none">
-            Xóa lọc
+            {t.admin.clear}
           </Link>
         )}
       </div>

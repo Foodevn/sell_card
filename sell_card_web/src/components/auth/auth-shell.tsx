@@ -1,15 +1,10 @@
 import type { ReactNode } from "react";
 
+import { useMessages } from "#i18n";
 import { SITE } from "@/constants/site";
 
 // Khung trang tài khoản (đăng nhập, đăng ký, quên mật khẩu). Trang khách cần làm nhanh nên trang trí ít:
 // form một cột bên trái; trên máy tính có thêm ô tối bên phải với chữ pixel lớn và lợi ích của tài khoản.
-
-/** Chỉ ghi những gì tài khoản làm được thật; thêm tính năng mới thì thêm dòng ở đây. */
-const BENEFITS = [
-  "Xem lại mọi đơn đã đặt ở một nơi",
-  "Theo dõi trạng thái và mã vận đơn GHN, GHTK, Viettel Post",
-];
 
 export function AuthShell({
   word,
@@ -26,6 +21,10 @@ export function AuthShell({
   footer?: ReactNode;
   children: ReactNode;
 }) {
+  const t = useMessages();
+  /** Chỉ ghi những gì tài khoản làm được thật; thêm tính năng mới thì thêm dòng ở đây. */
+  const benefits = [t.auth.benefitOrders, t.auth.benefitTracking];
+
   return (
     <div className="grid flex-1 lg:grid-cols-2">
       <section aria-labelledby="auth-title" className="flex justify-center px-4 py-10 sm:px-6 lg:py-16">
@@ -33,7 +32,7 @@ export function AuthShell({
           <div>
             <p className="flex items-center gap-2 font-mono text-xs text-mute">
               <span aria-hidden="true" className="tick" />
-              Tài khoản {SITE.name}
+              {t.auth.accountAt}
             </p>
             <h1 id="auth-title" className="mt-2 text-3xl leading-tight font-bold">
               {title}
@@ -46,7 +45,7 @@ export function AuthShell({
       </section>
 
       <aside
-        aria-label="Lợi ích khi có tài khoản"
+        aria-label={t.auth.benefits}
         className="hidden flex-col justify-between gap-12 border-l border-rule bg-slab p-10 text-white lg:flex"
       >
         <p translate="no" className="font-mono text-xs text-[#bdbdbd]">
@@ -58,9 +57,9 @@ export function AuthShell({
           </p>
         </div>
         <div>
-          <p className="font-semibold">Có tài khoản, bạn có thể:</p>
+          <p className="font-semibold">{t.auth.benefitsTitle}</p>
           <ul className="mt-3 flex flex-col gap-2.5 text-sm text-[#d6d6d6]">
-            {BENEFITS.map((benefit) => (
+            {benefits.map((benefit) => (
               <li key={benefit} className="flex gap-3">
                 <span aria-hidden="true" className="tick mt-1.5" />
                 {benefit}

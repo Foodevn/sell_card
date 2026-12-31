@@ -4,6 +4,7 @@ import { cache } from "react";
 
 import { PRODUCT_STATES, type ProductSortOption, type ProductState } from "@/constants/admin-products";
 import { ROUTES } from "@/constants/routes";
+import type { ErrorText } from "@/i18n/types";
 import { requireStaff } from "@/lib/auth/session";
 import { normalize } from "@/lib/text";
 import {
@@ -54,32 +55,26 @@ function matchesKeyword(product: AdminProductDto, keyword: string): boolean {
 
 export type ProductActionResult<T = null> =
   | { ok: true; data: T }
-  | { ok: false; reason: "invalid" | "not-found" | "conflict" | "setup"; error: string };
+  | { ok: false; reason: "invalid" | "not-found" | "conflict" | "setup"; error: ErrorText };
 
 type Failure = Extract<ProductActionResult, { ok: false }>;
-const fail = (reason: Failure["reason"], error: string): Failure => ({ ok: false, reason, error });
+const fail = (reason: Failure["reason"], error: ErrorText): Failure => ({ ok: false, reason, error });
 
 const ERRORS: Record<ProductWriteErrorCode, (detail: string | null) => Failure> = {
-  TYPE_NOT_FOUND: () => fail("invalid", "Loại sản phẩm không còn dùng. Tải lại trang rồi chọn loại khác."),
-  PRODUCT_NOT_FOUND: () => fail("not-found", "Không tìm thấy sản phẩm này."),
-  CATEGORY_CHANGED: () => fail("invalid", "Không đổi được sang nhóm khác (ví dụ thẻ lẻ thành hàng seal). Hãy thêm sản phẩm mới."),
-  SET_EXISTS: () => fail("conflict", "Game này đã có set với mã đó. Chọn set trong danh sách."),
-  SET_NOT_FOUND: () => fail("invalid", "Chọn set của sản phẩm."),
-  GRADE_REQUIRED: () => fail("invalid", "Nhập hãng chấm, điểm và số chứng nhận."),
-  DUPLICATE_PRODUCT: (id) => fail("conflict", `Sản phẩm này đã có (mã ${id}). Mở sản phẩm đó để thêm tình trạng hoặc nhập hàng.`),
-  INVALID_CONDITION: () => fail("invalid", "Chỉ thẻ lẻ bán theo tình trạng, và mỗi dòng thẻ lẻ phải có tình trạng."),
-  NO_ACTIVE_LISTING: () => fail("conflict", "Sản phẩm đang bán cần ít nhất một lựa chọn đang bán. Muốn ngừng bán thì ẩn cả sản phẩm."),
-  INVALID_QUANTITY: () => fail("invalid", "Số lượng không hợp lệ."),
-  LISTING_NOT_FOUND: () => fail("not-found", "Không tìm thấy lựa chọn này. Tải lại trang rồi thử lại."),
-  STOCK_TOO_LOW: (max) => fail("conflict", `Chỉ bớt được tối đa ${max}, không tính hàng đang giữ cho đơn chờ xác nhận.`),
-  SLAB_SINGLE: () =>
-    fail("conflict", "Mỗi số chứng nhận là một thẻ duy nhất nên tồn kho tối đa 1. Có thêm thẻ khác thì thêm sản phẩm mới."),
-  FUNCTIONS_MISSING: () =>
-    fail(
-      "setup",
-      "Database thiếu hàm hoặc kho ảnh nên chưa lưu được. Báo người quản lý web: chạy riêng phần 6 và phần 10 của " +
-        "sql/tcg_shop_schema.sql trong Supabase. Không chạy cả file, vì sẽ xóa hết dữ liệu shop.",
-    ),
+  TYPE_NOT_FOUND: () => fail("invalid", (t) => t.product.typeGone),
+  PRODUCT_NOT_FOUND: () => fail("not-found", (t) => t.product.notFound),
+  CATEGORY_CHANGED: () => fail("invalid", (t) => t.product.categoryChanged),
+  SET_EXISTS: () => fail("conflict", (t) => t.product.setExists),
+  SET_NOT_FOUND: () => fail("invalid", (t) => t.product.chooseSet),
+  GRADE_REQUIRED: () => fail("invalid", (t) => t.product.gradeMissing),
+  DUPLICATE_PRODUCT: (id) => fail("conflict", (t) => t.product.duplicate(id ?? "")),
+  INVALID_CONDITION: () => fail("invalid", (t) => t.product.conditionMismatch),
+  NO_ACTIVE_LISTING: () => fail("conflict", (t) => t.product.needActiveOption),
+  INVALID_QUANTITY: () => fail("invalid", (t) => t.product.quantityRejected),
+  LISTING_NOT_FOUND: () => fail("not-found", (t) => t.product.optionNotFound),
+  STOCK_TOO_LOW: (max) => fail("conflict", (t) => t.product.stockTooLow(max ?? "0")),
+  SLAB_SINGLE: () => fail("conflict", (t) => t.product.slabSingle),
+  FUNCTIONS_MISSING: () => fail("setup", (t) => t.product.databaseOutdated),
 };
 
 async function write<T>(action: () => Promise<T>): Promise<ProductActionResult<T>> {
@@ -98,8 +93,8 @@ async function checkInfo(info: ProductInfoDto): Promise<Failure | null> {
   if (type.category === "accessory") return null;
   if (!info.newSet && !info.setId) return ERRORS.SET_NOT_FOUND(null);
   if (type.category === "sealed") return null;
-  if (!info.number) return fail("invalid", "Nhập số thứ tự in trên thẻ.");
-  if (!info.rarity) return fail("invalid", "Nhập độ hiếm.");
+  if (!info.number) return fail("invalid", (t) => t.product.numberMissing);
+  if (!info.rarity) return fail("invalid", (t) => t.product.rarityMissing);
   if (type.category === "graded" && !info.grade) return ERRORS.GRADE_REQUIRED(null);
   return null;
 }
@@ -218,7 +213,7 @@ export const productService = {
   },
 
   async updateSet(id: number, set: UpdateSetDto): Promise<ProductActionResult> {
-    return (await productRepository.updateSet(id, set)) ? { ok: true, data: null } : fail("not-found", "Không tìm thấy set này.");
+    return (await productRepository.updateSet(id, set)) ? { ok: true, data: null } : fail("not-found", (t) => t.product.setNotFound);
   },
 
   setActive(id: string, isActive: boolean): Promise<ProductActionResult> {
@@ -236,7 +231,7 @@ export const productService = {
   /** bytes null: xóa ảnh. */
   async replaceImage(id: string, bytes: Uint8Array | null): Promise<ProductActionResult> {
     const type = bytes && detectImage(bytes);
-    if (bytes && !type) return fail("invalid", "File không phải ảnh JPG, PNG hoặc WebP.");
+    if (bytes && !type) return fail("invalid", (t) => t.product.imageInvalid);
     if (!(await productRepository.findById(id))) return ERRORS.PRODUCT_NOT_FOUND(null);
     return write(async () => (await productRepository.replaceImage(id, bytes && type && { bytes, ...type }), null));
   },

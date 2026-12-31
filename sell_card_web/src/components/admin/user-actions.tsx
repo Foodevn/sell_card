@@ -3,8 +3,9 @@
 import { useRouter } from "next/navigation";
 import { useId, useState, useTransition, type FormEvent } from "react";
 
+import { useAdminMessages } from "#i18n";
 import { FormNotice } from "@/components/ui/form-notice";
-import { USER_ROLE_LABELS, USER_ROLES, type UserRole } from "@/constants/users";
+import { USER_ROLES, type UserRole } from "@/constants/users";
 import { useAdminUserActions, type AdminActionResult } from "@/hooks/use-admin-user-actions";
 import type { UserDetailDto } from "@/models/dto/user.dto";
 
@@ -12,17 +13,14 @@ import type { UserDetailDto } from "@/models/dto/user.dto";
 // Khóa tài khoản cần bấm xác nhận lần hai để tránh bấm nhầm.
 // Đổi vai trò / khóa thành công thì router.refresh() để trang đọc lại dữ liệu mới từ server.
 
-const ROLE_HINTS: Record<UserRole, string> = {
-  customer: "Mua hàng, xem đơn của mình.",
-  staff: "Thêm quyền xử lý đơn, quản lý sản phẩm và tồn kho, khóa / mở khóa tài khoản và gửi email đặt lại mật khẩu.",
-  admin: "Mọi quyền của nhân viên, thêm quyền đổi vai trò người dùng.",
-};
-
 /**
  * canChangeRole: người đang xem là quản trị và không phải chính người này (server vẫn kiểm lại, đây chỉ để
  * không hiện ô chọn mà bấm Lưu sẽ bị từ chối).
  */
 export function UserActions({ user, canChangeRole }: { user: UserDetailDto; canChangeRole: boolean }) {
+  const t = useAdminMessages();
+  const text = t.admin.user;
+  const { roles } = t.admin.users;
   const actions = useAdminUserActions();
   const router = useRouter();
   const roleId = useId();
@@ -46,24 +44,24 @@ export function UserActions({ user, canChangeRole }: { user: UserDetailDto; canC
 
   function onSaveRole(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    run(() => actions.updateRole(user.id, role), `Đã đổi vai trò thành ${USER_ROLE_LABELS[role]}.`);
+    run(() => actions.updateRole(user.id, role), text.roleSaved(roles[role]));
   }
 
   return (
     <section aria-labelledby="user-actions-title" className="flex flex-col">
       <h2 id="user-actions-title" className="border-b border-rule px-4 py-3 font-semibold sm:px-6">
-        Thao tác
+        {text.actions}
       </h2>
 
       {!canChangeRole ? (
         <div className="flex flex-col gap-1 border-b border-rule px-4 py-4 sm:px-6">
-          <p className="text-sm font-semibold">Vai trò: {USER_ROLE_LABELS[user.role]}</p>
-          <p className="text-xs text-mute">Chỉ quản trị đổi được vai trò, và không tự đổi vai trò của chính mình.</p>
+          <p className="text-sm font-semibold">{text.roleIs(roles[user.role])}</p>
+          <p className="text-xs text-mute">{text.roleLocked}</p>
         </div>
       ) : (
         <form onSubmit={onSaveRole} className="flex flex-col gap-2 border-b border-rule px-4 py-4 sm:px-6">
           <label htmlFor={roleId} className="text-sm font-semibold">
-            Vai trò
+            {t.admin.users.role}
           </label>
           <div className="flex gap-2">
             <select
@@ -75,35 +73,31 @@ export function UserActions({ user, canChangeRole }: { user: UserDetailDto; canC
             >
               {USER_ROLES.map((option) => (
                 <option key={option} value={option}>
-                  {USER_ROLE_LABELS[option]}
+                  {roles[option]}
                 </option>
               ))}
             </select>
             <button type="submit" disabled={pending || role === user.role} className="btn-secondary min-h-11 px-4 disabled:opacity-50">
-              Lưu
+              {t.admin.save}
             </button>
           </div>
           <p id={`${roleId}-hint`} className="text-xs text-mute">
-            {ROLE_HINTS[role]}
+            {text.roleHints[role]}
           </p>
         </form>
       )}
 
       <div className="flex flex-col gap-2 border-b border-rule px-4 py-4 sm:px-6">
-        <p className="text-sm font-semibold">{locked ? "Tài khoản đang bị khóa" : "Khóa tài khoản"}</p>
-        <p className="text-xs text-mute">
-          {locked
-            ? "Mở khóa thì người dùng đăng nhập và đặt hàng lại được."
-            : "Có hiệu lực ngay: người dùng mất quyền ở mọi trang và không đăng nhập lại được. Đơn cũ vẫn giữ nguyên."}
-        </p>
+        <p className="text-sm font-semibold">{locked ? text.isLocked : text.lock}</p>
+        <p className="text-xs text-mute">{locked ? text.unlockHint : text.lockHint}</p>
         {locked ? (
           <button
             type="button"
             disabled={pending}
-            onClick={() => run(() => actions.setLocked(user.id, false), "Đã mở khóa tài khoản.")}
+            onClick={() => run(() => actions.setLocked(user.id, false), text.unlocked)}
             className="btn-secondary mt-1 min-h-11 w-full disabled:opacity-50"
           >
-            Mở khóa tài khoản
+            {text.unlock}
           </button>
         ) : confirmLock ? (
           <div className="mt-1 grid grid-cols-2 gap-2">
@@ -112,14 +106,14 @@ export function UserActions({ user, canChangeRole }: { user: UserDetailDto; canC
               disabled={pending}
               onClick={() => {
                 setConfirmLock(false);
-                run(() => actions.setLocked(user.id, true), "Đã khóa tài khoản.");
+                run(() => actions.setLocked(user.id, true), text.locked);
               }}
               className="min-h-11 bg-sold px-3 font-mono text-sm font-semibold text-white hover:bg-[#9a1d13] disabled:opacity-50"
             >
-              Xác nhận khóa
+              {text.confirmLock}
             </button>
             <button type="button" onClick={() => setConfirmLock(false)} className="btn-secondary min-h-11 px-3">
-              Hủy
+              {text.cancel}
             </button>
           </div>
         ) : (
@@ -129,23 +123,21 @@ export function UserActions({ user, canChangeRole }: { user: UserDetailDto; canC
             onClick={() => setConfirmLock(true)}
             className="btn-secondary mt-1 min-h-11 w-full border-sold text-sold disabled:opacity-50"
           >
-            Khóa tài khoản
+            {text.lock}
           </button>
         )}
       </div>
 
       <div className="flex flex-col gap-2 border-b border-rule px-4 py-4 sm:px-6">
-        <p className="text-sm font-semibold">Mật khẩu</p>
-        <p className="text-xs text-mute">
-          {user.email ? `Gửi link đặt lại mật khẩu tới ${user.email}.` : "Tài khoản chưa có email, khách đăng nhập bằng mã OTP."}
-        </p>
+        <p className="text-sm font-semibold">{t.common.password}</p>
+        <p className="text-xs text-mute">{user.email ? text.resetTo(user.email) : text.resetNoEmail}</p>
         <button
           type="button"
           disabled={pending || !user.email}
-          onClick={() => run(() => actions.sendPasswordReset(user.id), "Đã gửi email đặt lại mật khẩu.", false)}
+          onClick={() => run(() => actions.sendPasswordReset(user.id), text.resetSent, false)}
           className="btn-secondary mt-1 min-h-11 w-full disabled:opacity-50"
         >
-          Gửi email đặt lại mật khẩu
+          {text.sendReset}
         </button>
       </div>
 

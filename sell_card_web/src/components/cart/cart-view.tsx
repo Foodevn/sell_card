@@ -4,45 +4,48 @@ import Link from "next/link";
 import { use, useState } from "react";
 import { browser } from "react-dom";
 
+import { useMessages } from "#i18n";
 import { CardArt } from "@/components/card/card-art";
 import { MinusIcon, PlusIcon } from "@/components/ui/icons";
 import { ROUTES } from "@/constants/routes";
 import { MAX_QUANTITY_PER_LINE, useCart, type CartLine } from "@/hooks/use-cart";
 import { useCartCheck, type CartLineCheck } from "@/hooks/use-cart-check";
-import { formatDate, formatVnd } from "@/lib/format";
+import type { Messages } from "@/i18n/types";
+import { cardSpecLine } from "@/lib/card";
 
 // Giỏ hàng: trang trí tối thiểu, chỉ giữ màu nhấn và font (docs/spec.md, "Áp dụng theo từng trang").
 // Giỏ nằm trong localStorage nên component chỉ render ở trình duyệt; bọc trong <Suspense>.
 
-export function lineMeta(line: Pick<CartLine, "spec" | "condition" | "gradeLabel" | "preorderReleaseDate">): string {
+export function lineMeta(line: Pick<CartLine, "art" | "condition" | "gradeLabel" | "preorderReleaseDate">, t: Messages): string {
   return [
-    line.spec,
+    cardSpecLine(line.art, t),
     line.gradeLabel ?? line.condition,
-    line.preorderReleaseDate && `Pre-order, giao từ ${formatDate(line.preorderReleaseDate)}`,
+    line.preorderReleaseDate && t.cart.preorderFrom(t.format.date(line.preorderReleaseDate)),
   ]
     .filter(Boolean)
     .join(" · ");
 }
 
 /** Vì sao chưa đặt được dòng này với số lượng đang chọn; null nếu đặt được (hoặc chưa kiểm tra xong). */
-function lineProblem(line: CartLine, check: CartLineCheck | undefined): string | null {
+function lineProblem(line: CartLine, check: CartLineCheck | undefined, t: Messages): string | null {
   if (!check) return null;
-  if (!check.onSale) return "Đã ngừng bán. Xoá khỏi giỏ để đặt các món còn lại.";
-  if (check.available === 0) return "Đã hết hàng. Xoá khỏi giỏ để đặt các món còn lại.";
-  if (check.available < line.quantity) return `Chỉ còn ${check.available}. Giảm số lượng để đặt được.`;
+  if (!check.onSale) return t.cart.offSale;
+  if (check.available === 0) return t.cart.soldOut;
+  if (check.available < line.quantity) return t.cart.onlyLeft(check.available);
   return null;
 }
 
 export function CartView() {
   use(browser("Giỏ hàng được lưu trong localStorage của trình duyệt."));
+  const t = useMessages();
   const { lines, count, subtotalVnd, add, setQuantity, remove } = useCart();
   const checks = useCartCheck();
-  const blocked = lines.some((line) => lineProblem(line, checks.get(line.listingId)) !== null);
+  const blocked = lines.some((line) => lineProblem(line, checks.get(line.listingId), t) !== null);
   const [removed, setRemoved] = useState<CartLine | null>(null);
 
   const undo = removed && (
     <p role="status" className="flex flex-wrap items-center gap-x-3 border-b border-rule px-4 py-3 text-sm sm:px-6">
-      Đã xoá {removed.name} khỏi giỏ.
+      {t.cart.removed(removed.name)}
       <button
         type="button"
         onClick={() => {
@@ -52,7 +55,7 @@ export function CartView() {
         }}
         className="min-h-11 font-semibold underline underline-offset-2"
       >
-        Hoàn tác
+        {t.cart.undo}
       </button>
     </p>
   );
@@ -62,10 +65,10 @@ export function CartView() {
       <>
         {undo}
         <div className="flex flex-col items-center gap-3 px-4 py-20 text-center">
-          <p className="text-lg font-semibold">Giỏ hàng đang trống.</p>
-          <p className="text-mute">Thêm thẻ từ trang danh mục, giỏ được giữ lại trên trình duyệt này.</p>
+          <p className="text-lg font-semibold">{t.cart.empty}</p>
+          <p className="text-mute">{t.cart.emptyHint}</p>
           <Link href={ROUTES.cards} className="btn-primary mt-2">
-            Xem sản phẩm
+            {t.common.viewProducts}
           </Link>
         </div>
       </>
@@ -86,16 +89,16 @@ export function CartView() {
                 <Link href={ROUTES.card(line.cardId)} className="font-semibold hover:underline">
                   {line.name}
                 </Link>
-                <p className="font-mono text-xs break-words text-mute">{lineMeta(line)}</p>
-                <p className="tabular text-sm">{formatVnd(line.priceVnd)} / sản phẩm</p>
+                <p className="font-mono text-xs break-words text-mute">{lineMeta(line, t)}</p>
+                <p className="tabular text-sm">{t.cart.priceEach(t.format.vnd(line.priceVnd))}</p>
                 <CartLineNotice line={line} check={checks.get(line.listingId)} />
                 <div className="mt-2 flex flex-wrap items-center gap-3">
-                  <div role="group" aria-label={`Số lượng ${line.name}`} className="flex items-center border border-rule">
+                  <div role="group" aria-label={t.cart.quantityOf(line.name)} className="flex items-center border border-rule">
                     <button
                       type="button"
                       onClick={() => setQuantity(line.listingId, line.quantity - 1)}
                       disabled={line.quantity <= 1}
-                      aria-label="Giảm 1"
+                      aria-label={t.cart.decrease}
                       className="grid size-11 place-items-center hover:bg-cell disabled:cursor-not-allowed disabled:text-rule"
                     >
                       <MinusIcon />
@@ -107,7 +110,7 @@ export function CartView() {
                       type="button"
                       onClick={() => setQuantity(line.listingId, line.quantity + 1)}
                       disabled={line.quantity >= Math.min(MAX_QUANTITY_PER_LINE, checks.get(line.listingId)?.available ?? Infinity)}
-                      aria-label="Thêm 1"
+                      aria-label={t.cart.increase}
                       className="grid size-11 place-items-center hover:bg-cell disabled:cursor-not-allowed disabled:text-rule"
                     >
                       <PlusIcon />
@@ -121,15 +124,15 @@ export function CartView() {
                     }}
                     className="min-h-11 px-1 text-sm text-mute underline underline-offset-2 hover:text-ink"
                   >
-                    Xoá
+                    {t.cart.remove}
                   </button>
                   {line.quantity >= MAX_QUANTITY_PER_LINE && (
-                    <span className="text-xs text-mute">Tối đa {MAX_QUANTITY_PER_LINE} mỗi đơn</span>
+                    <span className="text-xs text-mute">{t.common.maxPerOrder(MAX_QUANTITY_PER_LINE)}</span>
                   )}
                 </div>
               </div>
               <p className="tabular col-start-2 font-bold sm:col-start-3 sm:text-right">
-                {formatVnd(line.priceVnd * line.quantity)}
+                {t.format.vnd(line.priceVnd * line.quantity)}
               </p>
             </li>
           ))}
@@ -138,36 +141,36 @@ export function CartView() {
 
       <aside aria-labelledby="summary-title" className="flex flex-col gap-4 px-4 py-6 sm:px-6 lg:sticky lg:top-[var(--header-h)] lg:self-start">
         <h2 id="summary-title" className="font-semibold">
-          Tóm tắt đơn hàng
+          {t.cart.summary}
         </h2>
         <dl className="flex flex-col gap-2 text-sm">
           <div className="flex justify-between gap-4">
-            <dt>Tạm tính ({count} sản phẩm)</dt>
-            <dd className="tabular">{formatVnd(subtotalVnd)}</dd>
+            <dt>{t.cart.subtotal(count)}</dt>
+            <dd className="tabular">{t.format.vnd(subtotalVnd)}</dd>
           </div>
           <div className="flex justify-between gap-4 text-mute">
-            <dt>Phí giao hàng</dt>
-            <dd>Tính ở bước sau</dd>
+            <dt>{t.cart.shipping}</dt>
+            <dd>{t.cart.shippingLater}</dd>
           </div>
         </dl>
         <div className="flex items-baseline justify-between border-t border-ink pt-3">
-          <span className="font-semibold">Tổng tạm tính</span>
-          <span className="tabular text-2xl font-bold">{formatVnd(subtotalVnd)}</span>
+          <span className="font-semibold">{t.cart.total}</span>
+          <span className="tabular text-2xl font-bold">{t.format.vnd(subtotalVnd)}</span>
         </div>
         {blocked ? (
           <>
             <button type="button" disabled className="btn-primary w-full">
-              Tiến hành thanh toán
+              {t.cart.checkout}
             </button>
-            <p className="text-sm text-sold">Có món chưa đặt được, xem ghi chú ở từng món.</p>
+            <p className="text-sm text-sold">{t.cart.blocked}</p>
           </>
         ) : (
           <Link href={ROUTES.checkout} className="btn-primary w-full">
-            Tiến hành thanh toán
+            {t.cart.checkout}
           </Link>
         )}
         <Link href={ROUTES.cards} className="text-center text-sm underline underline-offset-2">
-          Tiếp tục mua
+          {t.cart.continue}
         </Link>
       </aside>
     </div>
@@ -175,23 +178,25 @@ export function CartView() {
 }
 
 function CartLineNotice({ line, check }: { line: CartLine; check: CartLineCheck | undefined }) {
-  const problem = lineProblem(line, check);
+  const t = useMessages();
+  const problem = lineProblem(line, check, t);
   const previous = check?.previousPriceVnd ?? null;
   return (
     <div role="status" className="text-sm">
       {problem ? (
         <p className="font-medium text-sold">{problem}</p>
       ) : (
-        previous !== null && previous !== line.priceVnd && <p>Giá vừa đổi, trước đó là {formatVnd(previous)}.</p>
+        previous !== null && previous !== line.priceVnd && <p>{t.cart.priceChanged(t.format.vnd(previous))}</p>
       )}
     </div>
   );
 }
 
 export function CartSkeleton() {
+  const t = useMessages();
   return (
     <div aria-busy="true" className="px-4 py-16 text-center font-mono text-sm text-mute">
-      Đang mở giỏ hàng…
+      {t.cart.opening}
     </div>
   );
 }

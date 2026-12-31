@@ -1,8 +1,9 @@
 import Form from "next/form";
 import Link from "next/link";
 
-import { PAYMENT_METHOD_SHORT_LABELS, PAYMENT_METHODS, SHIPPING_METHOD_LABELS, SHIPPING_METHODS } from "@/constants/checkout";
-import { ORDER_PARAMS, ORDER_SORT_LABELS, ORDER_SORT_OPTIONS } from "@/constants/orders";
+import { useAdminMessages } from "#i18n";
+import { PAYMENT_METHOD_IDS, PAYMENT_METHOD_SHORT_LABELS, SHIPPING_METHOD_LABELS, SHIPPING_METHODS } from "@/constants/checkout";
+import { ORDER_PARAMS, ORDER_SORT_OPTIONS } from "@/constants/orders";
 import { ROUTES } from "@/constants/routes";
 
 // Bộ lọc đơn: form GET, giữ tab trạng thái đang chọn (trường ẩn). Đổi bộ lọc thì về trang 1.
@@ -11,6 +12,7 @@ const fieldClass = "min-h-11 w-full border border-rule bg-cell px-3 text-base fo
 const labelClass = "flex flex-col gap-1.5 text-sm font-semibold";
 
 export function OrderFilters({ params }: { params: URLSearchParams }) {
+  const { admin } = useAdminMessages();
   const status = params.get(ORDER_PARAMS.status);
   const hasFilters = [ORDER_PARAMS.q, ORDER_PARAMS.payment, ORDER_PARAMS.shipping].some((name) => params.get(name));
   const clearHref = status ? `${ROUTES.adminOrders}?${ORDER_PARAMS.status}=${status}` : ROUTES.adminOrders;
@@ -24,31 +26,31 @@ export function OrderFilters({ params }: { params: URLSearchParams }) {
     >
       {status && <input type="hidden" name={ORDER_PARAMS.status} value={status} />}
       <label className={`${labelClass} sm:col-span-2 lg:col-span-1`}>
-        Tìm kiếm
+        {admin.search}
         <input
           type="search"
           name={ORDER_PARAMS.q}
           defaultValue={params.get(ORDER_PARAMS.q) ?? ""}
-          placeholder="Mã đơn, tên, số điện thoại, mã vận đơn"
+          placeholder={admin.orders.searchPlaceholder}
           autoComplete="off"
           className={fieldClass}
         />
       </label>
       <label className={labelClass}>
-        Thanh toán
+        {admin.orders.payment}
         <select name={ORDER_PARAMS.payment} defaultValue={params.get(ORDER_PARAMS.payment) ?? ""} className={fieldClass}>
-          <option value="">Tất cả</option>
-          {PAYMENT_METHODS.map((method) => (
-            <option key={method.id} value={method.id}>
-              {PAYMENT_METHOD_SHORT_LABELS[method.id]}
+          <option value="">{admin.all}</option>
+          {PAYMENT_METHOD_IDS.map((id) => (
+            <option key={id} value={id}>
+              {PAYMENT_METHOD_SHORT_LABELS[id]}
             </option>
           ))}
         </select>
       </label>
       <label className={labelClass}>
-        Vận chuyển
+        {admin.orders.shipping}
         <select name={ORDER_PARAMS.shipping} defaultValue={params.get(ORDER_PARAMS.shipping) ?? ""} className={fieldClass}>
-          <option value="">Tất cả</option>
+          <option value="">{admin.all}</option>
           {SHIPPING_METHODS.map((method) => (
             <option key={method.id} value={method.id}>
               {SHIPPING_METHOD_LABELS[method.id]}
@@ -57,22 +59,22 @@ export function OrderFilters({ params }: { params: URLSearchParams }) {
         </select>
       </label>
       <label className={labelClass}>
-        Sắp xếp
+        {admin.sort}
         <select name={ORDER_PARAMS.sort} defaultValue={params.get(ORDER_PARAMS.sort) ?? "newest"} className={fieldClass}>
           {ORDER_SORT_OPTIONS.map((option) => (
             <option key={option} value={option}>
-              {ORDER_SORT_LABELS[option]}
+              {admin.orders.sorts[option]}
             </option>
           ))}
         </select>
       </label>
       <div className="flex gap-2 sm:col-span-2 lg:col-span-1">
         <button type="submit" className="btn-primary min-h-11 flex-1 lg:flex-none">
-          Lọc
+          {admin.filter}
         </button>
         {hasFilters && (
           <Link href={clearHref} className="btn-secondary min-h-11 flex-1 px-4 lg:flex-none">
-            Xóa lọc
+            {admin.clear}
           </Link>
         )}
       </div>

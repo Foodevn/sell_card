@@ -4,25 +4,11 @@
 export const PRODUCT_STATES = ["active", "hidden", "out", "low"] as const;
 export type ProductState = (typeof PRODUCT_STATES)[number];
 
-export const PRODUCT_STATE_LABELS: Record<ProductState, string> = {
-  active: "Đang bán",
-  hidden: "Đang ẩn",
-  out: "Có tình trạng hết hàng",
-  low: "Có tình trạng sắp hết",
-};
-
 /** Còn từ 1 tới mức này là "sắp hết". */
 export const LOW_STOCK_THRESHOLD = 2;
 
 export const PRODUCT_SORT_OPTIONS = ["newest", "name", "stock-asc", "price-desc"] as const;
 export type ProductSortOption = (typeof PRODUCT_SORT_OPTIONS)[number];
-
-export const PRODUCT_SORT_LABELS: Record<ProductSortOption, string> = {
-  newest: "Mới thêm",
-  name: "Tên A–Z",
-  "stock-asc": "Tồn ít nhất",
-  "price-desc": "Giá cao nhất",
-};
 
 /** /admin/products?q=...&type=single&game=pokemon&state=low&sort=name&page=2 */
 export const PRODUCT_PARAMS = {
@@ -37,15 +23,8 @@ export const PRODUCT_PARAMS = {
 export const STOCK_CHANGE_TYPES = ["purchase", "adjustment"] as const;
 export type StockChangeType = (typeof STOCK_CHANGE_TYPES)[number];
 
-export const INVENTORY_TYPE_LABELS = {
-  purchase: "Nhập hàng",
-  sale: "Bán",
-  return: "Hàng trả lại",
-  adjustment: "Kiểm kho",
-  break_out: "Tách hộp",
-  break_in: "Từ hộp đã tách",
-} as const;
-export type InventoryType = keyof typeof INVENTORY_TYPE_LABELS;
+export const INVENTORY_TYPES = ["purchase", "sale", "return", "adjustment", "break_out", "break_in"] as const;
+export type InventoryType = (typeof INVENTORY_TYPES)[number];
 
 export const MAX_PRICE_VND = 10_000_000_000;
 export const MAX_STOCK_CHANGE = 100_000;
