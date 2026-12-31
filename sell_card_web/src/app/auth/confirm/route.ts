@@ -5,8 +5,10 @@ import { loginErrorPath } from "@/components/auth/callback-errors";
 import { safeNextPath } from "@/components/auth/safe-next";
 import { ROUTES } from "@/constants/routes";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
+import { checkSignIn } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
 
+import { endSession } from "../_lib/end-session";
 import { redirectTo } from "../_lib/redirect";
 
 // GET /auth/confirm?token_hash=...&type=recovery&next=/reset-password
@@ -39,6 +41,12 @@ export async function GET(request: NextRequest) {
   if (error) {
     if (isPasswordReset) return redirectTo(loginErrorPath("reset"));
     return redirectTo(loginErrorPath(error.code === "otp_expired" ? "expired" : "link", next));
+  }
+
+  // Như /auth/callback: chỉ link đặt lại mật khẩu dùng được cho cả tài khoản nhân viên.
+  if (!isPasswordReset && (await checkSignIn("shop")) === "wrong-area") {
+    await endSession("shop");
+    return redirectTo(loginErrorPath("staff"));
   }
 
   return redirectTo(next);

@@ -6,7 +6,7 @@ import { SHIPPING_INSURANCE_RATE, SHIPPING_METHOD_LABELS, SHIPPING_METHODS } fro
 import { ORDER_STATUS_LABELS, type OrderSortOption, type OrderStatus } from "@/constants/orders";
 import { ROUTES } from "@/constants/routes";
 import { SITE } from "@/constants/site";
-import { getCurrentProfile, isStaffRole, requireStaff } from "@/lib/auth/session";
+import { getCurrentProfile, getStaffProfile, requireStaff } from "@/lib/auth/session";
 import { formatVnd } from "@/lib/format";
 import { toCardSummaryDto } from "@/models/dto/card.dto";
 import {
@@ -35,7 +35,7 @@ import { OrderWriteError, orderRepository, type OrderListing } from "@/repositor
 // Service đơn hàng: đặt đơn, danh sách / chi tiết / xử lý đơn cho quản trị, tra cứu và xác nhận đơn cho khách.
 //
 // Repository đọc bằng khóa secret (bỏ qua RLS) nên service tự kiểm quyền trước khi đọc, kể cả khi trang đã kiểm:
-//   - listOrders, getStats, getOrder: chỉ nhân viên (chưa đăng nhập: về trang đăng nhập; không phải nhân viên: 404).
+//   - listOrders, getStats, getOrder: chỉ nhân viên (chưa đăng nhập trang quản trị: về trang đăng nhập quản trị).
 //   - listOrdersByUser: chính chủ tài khoản hoặc nhân viên, người khác nhận mảng rỗng.
 //   - lookupOrder (mã đơn + số điện thoại), getOrderConfirmation (không trả người nhận), placeOrder: công khai.
 //   - changeStatus, setPaymentStatus: Route Handler đã assertStaff() trước khi gọi.
@@ -43,6 +43,7 @@ import { OrderWriteError, orderRepository, type OrderListing } from "@/repositor
 /** cache(): nhiều lần gọi trong cùng một lần render chỉ đọc phiên một lần. */
 const ensureStaff = cache((nextPath: string) => requireStaff(nextPath));
 const currentProfile = cache(getCurrentProfile);
+const staffProfile = cache(getStaffProfile);
 
 /**
  * Kết quả thao tác ghi. Lỗi nghiệp vụ trả về câu tiếng Việt cho người dùng, kèm loại lỗi để controller chọn mã HTTP:
@@ -265,8 +266,7 @@ export const orderService = {
    * Chỉ chính chủ hoặc nhân viên được xem; chưa đăng nhập / người khác nhận mảng rỗng (trang tự quyết hiển thị gì).
    */
   async listOrdersByUser(userId: string): Promise<OrderSummaryDto[]> {
-    const viewer = await currentProfile();
-    if (!viewer || (viewer.id !== userId && !isStaffRole(viewer.role))) return [];
+    if ((await currentProfile())?.id !== userId && !(await staffProfile())) return [];
     const [orders, today] = await Promise.all([orderRepository.findByUser(userId), cardRepository.today()]);
     return [...orders].sort(SORTERS.newest).map((order) => toOrderSummaryDto(order, today));
   },

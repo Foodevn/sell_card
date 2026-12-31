@@ -48,7 +48,9 @@ Sửa schema thì sửa `sql/tcg_shop_schema.sql` và `sell_card_web/src/lib/sup
    WHERE id = (SELECT id FROM auth.users WHERE email = '<email của bạn>');
    ```
 
-3. Đăng xuất / đăng nhập lại rồi mở `/admin`. Các vai trò sau đó đổi được ngay trong `/admin/users`.
+3. Mở `/admin`, đăng nhập ở `/admin/login` bằng email + mật khẩu. Các vai trò sau đó đổi được ngay trong `/admin/users`.
+
+Tài khoản quản trị không đăng nhập được ở cửa hàng: muốn thử mua hàng thì tạo thêm một tài khoản khách bằng email khác.
 
 Vai trò nằm ở `profiles.role` (`customer`, `staff`, `admin`). Người dùng không tự sửa được cột này (chỉ được cấp quyền UPDATE các cột tên, số điện thoại, địa chỉ, nhận tin).
 
@@ -86,8 +88,8 @@ Vai trò nằm ở `profiles.role` (`customer`, `staff`, `admin`). Người dùn
 | `lib/supabase/admin.ts` | Khóa secret: đặt đơn, trang quản trị. Chỉ dùng sau khi đã kiểm tra quyền (`lib/auth/session.ts`) |
 | `lib/supabase/database.types.ts` | Kiểu TypeScript của database, để supabase-js kiểm tra tên bảng / cột |
 | `lib/supabase/proxy.ts` + `src/proxy.ts` | Chạy trước mỗi request, đổi token hết hạn và ghi lại cookie. Không chặn trang nào |
-| `lib/supabase/config.ts` | Đọc biến môi trường, tên cookie phiên cố định `sb-sell-card-auth-token` cho cả client và server |
-| `lib/auth/session.ts` | Người đang đăng nhập + vai trò; `requireStaff()` chặn trang quản trị, `assertStaff()` / `assertAdmin()` chặn API quản trị |
+| `lib/supabase/config.ts` | Đọc biến môi trường; tên cookie phiên cố định cho cả client và server, mỗi khu vực một cookie: khách `sb-sell-card-auth-token`, quản trị `sb-sell-card-admin-auth-token` |
+| `lib/auth/session.ts` | Người đang đăng nhập + vai trò: `getCurrentProfile()` chỉ trả khách, `getStaffProfile()` chỉ trả nhân viên; `requireStaff()` chặn trang quản trị, `assertStaff()` / `assertAdmin()` chặn API quản trị |
 
 - Danh mục được cache theo tag `catalog` (`constants/cache.ts`). Thao tác làm đổi giá / tồn kho qua web (đặt đơn, đổi trạng thái đơn, sửa sản phẩm) tự làm mới cache (sửa sản phẩm: lượt xem kế tiếp thấy ngay; đơn hàng: sau một lượt xem). **Sửa dữ liệu trực tiếp trong Dashboard thì web thấy sau tối đa khoảng 1 giờ** (`cacheLife("hours")`) hoặc khi khởi động lại dev server. Hàng pre-order chuyển sang đã phát hành trong vòng khoảng 1 giờ sau 0h giờ Việt Nam.
 - `npm run build` cần `.env.local` và kết nối được Supabase, vì trang chủ / danh mục được prerender từ database.
@@ -104,7 +106,8 @@ src/
 │   │   ├── layout.tsx      #     gắn layouts/main-layout.tsx
 │   │   └── page.tsx        #     trang chủ "/"
 │   ├── (admin)/            #   route group trang quản trị (layout chặn người không phải nhân viên)
-│   ├── auth/               #   callback, confirm, signout của Supabase Auth
+│   ├── (admin-auth)/       #   trang đăng nhập quản trị (ngoài (admin) vì layout đó bắt đăng nhập)
+│   ├── auth/               #   callback, confirm, check, signout của Supabase Auth
 │   └── api/                #   cards, orders (đặt đơn, tra cứu), admin/orders, admin/products, admin/users → gọi controller
 ├── controllers/            # Nhận request HTTP, kiểm tra input (DTO), gọi service, trả response
 ├── services/               # Nghiệp vụ của shop; lấy dữ liệu qua repository, trả về DTO; kiểm quyền đọc dữ liệu quản trị
@@ -174,19 +177,23 @@ Thêm sản phẩm: thêm dòng `products` + `listings` (và `cards` nếu là t
 
 ### Tài khoản (đăng nhập, đăng ký)
 
-Đã nối Supabase Auth (`hooks/use-auth.ts`, client trình duyệt):
+Đã nối Supabase Auth (`hooks/use-auth.ts`, client trình duyệt).
+
+**Khách và quản trị đăng nhập tách rời:** hai trang, hai cookie phiên, và mỗi tài khoản chỉ dùng được một bên theo `profiles.role` (`customer` ở cửa hàng; `staff`, `admin` ở trang quản trị). Đăng nhập hay đăng xuất bên này không ảnh hưởng bên kia, nên một trình duyệt mở được cả hai. Đổi vai trò thì phiên đang mở ở bên cũ mất tác dụng ngay. Tài khoản vẫn nằm chung trong Supabase Auth và bảng `profiles`.
 
 | Đường dẫn | Làm gì |
 | --- | --- |
-| `/login` | Email + mật khẩu, số điện thoại + mã OTP, Google, Facebook. Có `?next=` để quay lại trang đang xem (chỉ nhận đường dẫn nội bộ) |
+| `/login` | Khách đăng nhập: email + mật khẩu, số điện thoại + mã OTP, Google, Facebook. Có `?next=` để quay lại trang đang xem (chỉ nhận đường dẫn nội bộ) |
+| `/admin/login` | Nhân viên / quản trị đăng nhập: chỉ email + mật khẩu. `?next=` chỉ nhận trang trong `/admin` |
 | `/signup` | Gửi `full_name`, `phone`, `marketing_opt_in` vào `options.data`; trigger `handle_new_user` tạo profile (vai trò luôn `customer`) |
-| `/forgot-password` → `/reset-password` | Gửi email đặt lại mật khẩu, đặt mật khẩu mới |
+| `/forgot-password` → `/reset-password` | Gửi email đặt lại mật khẩu, đặt mật khẩu mới. Dùng chung cho khách và nhân viên; nhân viên đặt xong thì đăng nhập lại ở `/admin/login` |
 | `/auth/callback` | Supabase chuyển về sau đăng nhập Google / Facebook hoặc bấm link email (đổi `code` lấy phiên) |
 | `/auth/confirm` | Link email dạng `token_hash` (xác minh tài khoản, đặt lại mật khẩu), dùng khi đổi mẫu email như dưới |
-| `/auth/signout` | POST: đăng xuất |
+| `/auth/check` | POST ngay sau khi đăng nhập: tài khoản sai khu vực thì xóa phiên vừa tạo và báo lỗi |
+| `/auth/signout`, `/auth/signout/admin` | POST: khách đăng xuất, nhân viên đăng xuất |
 | `/account/orders` | Đơn của tài khoản đang đăng nhập |
 
-Header: đã đăng nhập thì nút tài khoản thành menu (Đơn của tôi, Tra cứu đơn, Trang quản trị nếu là nhân viên, Đăng xuất); nút "Quản trị" chỉ hiện với nhân viên. Hai phần này đọc cookie nên nằm trong `<Suspense>`, phần còn lại của trang vẫn prerender.
+Header: đã đăng nhập thì nút tài khoản thành menu (Đơn của tôi, Tra cứu đơn, Đăng xuất). Phần này đọc cookie nên nằm trong `<Suspense>`, phần còn lại của trang vẫn prerender.
 
 **Cấu hình trong Supabase Dashboard** (Authentication):
 
@@ -229,9 +236,9 @@ Phía shop:
   - Đổi vai trò: chỉ quản trị. Không tự đổi vai trò của mình, không hạ quyền quản trị cuối cùng.
   - Khóa / mở khóa: nhân viên và quản trị (dùng cơ chế ban của Supabase Auth). Không tự khóa mình, nhân viên không khóa được quản trị. Người bị khóa vẫn dùng được phiên đang mở tới khi token hết hạn (mặc định ≤ 1 giờ).
   - Người dùng lấy từ view `user_overview`; đơn mẫu trong seed là khách vãng lai nên danh sách chỉ có các tài khoản bạn tạo.
-- Mở từ nút "Quản trị" trên header (màn từ 768px) hoặc link "Trang quản trị" ở chân trang.
+- Mở bằng địa chỉ `/admin` hoặc link "Trang quản trị" ở chân trang cửa hàng.
 - Layout riêng `layouts/admin-layout.tsx`, route group `app/(admin)/`.
-- **Chỉ nhân viên / quản trị vào được.** Chặn ở 3 lớp: layout quản trị gọi `requireStaff()` (chưa đăng nhập → trang đăng nhập rồi quay lại; không phải nhân viên → 404), các hàm đọc dữ liệu quản trị trong service tự gọi `requireStaff()` lần nữa, và mọi API `/api/admin/**` gọi `assertStaff()` / `assertAdmin()` (401 / 403). Nút "Quản trị" chỉ hiện với nhân viên, nhưng ẩn nút không thay được các lớp trên.
+- **Chỉ nhân viên / quản trị vào được.** Chặn ở 3 lớp: layout quản trị gọi `requireStaff()` (chưa đăng nhập bằng tài khoản nhân viên → `/admin/login`), các hàm đọc dữ liệu quản trị trong service tự gọi `requireStaff()` lần nữa, và mọi API `/api/admin/**` gọi `assertStaff()` / `assertAdmin()` (401 / 403).
 
 ## Getting Started
 

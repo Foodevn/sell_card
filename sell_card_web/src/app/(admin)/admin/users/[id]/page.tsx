@@ -7,7 +7,7 @@ import { UserActions } from "@/components/admin/user-actions";
 import { RoleBadge, StatusBadge, UserAvatar } from "@/components/admin/user-badges";
 import { ROUTES } from "@/constants/routes";
 import { SIGN_UP_METHOD_LABELS } from "@/constants/users";
-import { getCurrentProfile } from "@/lib/auth/session";
+import { getStaffProfile } from "@/lib/auth/session";
 import { formatDate, formatPhone, formatVnd } from "@/lib/format";
 import { orderService } from "@/services/order.service";
 import { userService } from "@/services/user.service";
@@ -52,7 +52,7 @@ const muted = (text: string) => <span className="font-sans text-mute">{text}</sp
 async function UserDetail({ id }: { id: string }) {
   const user = await userService.getUser(id);
   if (!user) notFound();
-  const [orders, viewer] = await Promise.all([orderService.listOrdersByUser(user.id), getCurrentProfile()]);
+  const [orders, viewer] = await Promise.all([orderService.listOrdersByUser(user.id), getStaffProfile()]);
   const canChangeRole = viewer?.role === "admin" && viewer.id !== user.id;
 
   return (

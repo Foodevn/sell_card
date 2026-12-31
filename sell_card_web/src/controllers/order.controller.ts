@@ -4,7 +4,7 @@ import { revalidateTag } from "next/cache";
 import { NextResponse, type NextRequest } from "next/server";
 
 import { CACHE_TAGS } from "@/constants/cache";
-import { assertStaff, getCurrentProfile, isStaffRole } from "@/lib/auth/session";
+import { assertStaff, getCurrentProfile, getStaffProfile } from "@/lib/auth/session";
 import { clientKey } from "@/lib/client-key";
 import { parseCartCheck, parseOrderCode, parseOrderLookup, parsePaymentChange, parsePlaceOrder, parseStatusChange } from "@/models/dto/order.dto";
 import { orderService, type OrderActionResult } from "@/services/order.service";
@@ -80,11 +80,11 @@ export const orderController = {
     try {
       // Không bắt buộc đăng nhập. Đã đăng nhập mà form không gửi email thì lấy email tài khoản cho đơn.
       // Tài khoản bị khóa: getCurrentProfile trả null, đơn tính như khách vãng lai.
-      const user = await getCurrentProfile();
+      const [user, staff] = await Promise.all([getCurrentProfile(), getStaffProfile()]);
       const recipient = { ...input.data.recipient, email: input.data.recipient.email ?? user?.email ?? null };
 
-      // Nhân viên đặt hộ nhiều khách từ cùng một mạng: không giới hạn theo IP.
-      const client = user && isStaffRole(user.role) ? null : clientKey(request.headers);
+      // Trình duyệt đang đăng nhập trang quản trị: nhân viên đặt hộ nhiều khách từ cùng một mạng, không giới hạn theo IP.
+      const client = staff ? null : clientKey(request.headers);
       const result = await orderService.placeOrder({ ...input.data, recipient }, { userId: user?.id ?? null, client });
       if (!result.ok) return failure(result);
 

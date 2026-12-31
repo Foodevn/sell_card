@@ -23,3 +23,11 @@ export function safeNextPath(value: unknown, fallback: string = ROUTES.home): st
     return fallback;
   }
 }
+
+/** Như safeNextPath nhưng chỉ nhận trang trong /admin (trừ chính trang đăng nhập), không thì về trang quản trị. */
+export function adminNextPath(value: unknown): string {
+  const path = safeNextPath(value, ROUTES.admin);
+  const pathname = path.split(/[?#]/)[0];
+  const isAdminPage = pathname === ROUTES.admin || pathname.startsWith(`${ROUTES.admin}/`);
+  return isAdminPage && pathname !== ROUTES.adminLogin ? path : ROUTES.admin;
+}

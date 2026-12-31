@@ -18,7 +18,7 @@ export default function ResetPasswordPage() {
     <AuthShell
       word="NEW PASS"
       title="Đặt mật khẩu mới"
-      description="Chọn mật khẩu mới cho tài khoản của bạn. Sau khi lưu, bạn vẫn đang đăng nhập."
+      description="Chọn mật khẩu mới cho tài khoản của bạn."
       footer={
         <>
           Link hết hạn hoặc đã dùng?{" "}

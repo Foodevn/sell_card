@@ -31,11 +31,20 @@ export function getSupabaseServerUrl(): string {
   return process.env.SUPABASE_INTERNAL_URL || getSupabaseConfig().url;
 }
 
+/** Hai khu vực đăng nhập tách rời: khách ở cửa hàng ("shop"), nhân viên / quản trị ở /admin ("admin"). */
+export const AUTH_SCOPES = ["shop", "admin"] as const;
+export type AuthScope = (typeof AUTH_SCOPES)[number];
+
 /**
- * Tên cookie phiên đăng nhập cố định cho cả client và server.
- * Mặc định @supabase/ssr đặt tên theo hostname của URL; trình duyệt và server có thể gọi Supabase
+ * Mỗi khu vực một cookie phiên riêng: đăng nhập / đăng xuất bên này không ảnh hưởng bên kia, một trình duyệt có thể
+ * vừa mở trang quản trị vừa mua hàng bằng tài khoản khách.
+ *
+ * Tên cookie cố định cho cả client và server. Mặc định @supabase/ssr đặt tên theo hostname của URL; trình duyệt và server có thể gọi Supabase
  * qua hai URL khác nhau (SUPABASE_INTERNAL_URL) nên tên sẽ lệch và server không thấy người dùng đã đăng nhập.
  */
-export const SUPABASE_COOKIE_OPTIONS: CookieOptionsWithName = {
-  name: "sb-sell-card-auth-token",
+export const SESSION_COOKIE_NAMES: Record<AuthScope, string> = {
+  shop: "sb-sell-card-auth-token",
+  admin: "sb-sell-card-admin-auth-token",
 };
+
+export const sessionCookieOptions = (scope: AuthScope): CookieOptionsWithName => ({ name: SESSION_COOKIE_NAMES[scope] });

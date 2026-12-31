@@ -5,17 +5,18 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
-import {
-  getSupabaseConfig,
-  getSupabaseServerUrl,
-  SUPABASE_COOKIE_OPTIONS,
-} from "./config";
+import { getSupabaseConfig, getSupabaseServerUrl, sessionCookieOptions, type AuthScope } from "./config";
+
+/** /admin và /api/admin dùng phiên quản trị, còn lại dùng phiên của khách. */
+function scopeOf(pathname: string): AuthScope {
+  return /^\/(api\/)?admin(\/|$)/.test(pathname) ? "admin" : "shop";
+}
 
 export async function updateSession(request: NextRequest) {
   let response = NextResponse.next({ request });
 
   const supabase = createServerClient(getSupabaseServerUrl(), getSupabaseConfig().publishableKey, {
-    cookieOptions: SUPABASE_COOKIE_OPTIONS,
+    cookieOptions: sessionCookieOptions(scopeOf(request.nextUrl.pathname)),
     cookies: {
       getAll() {
         return request.cookies.getAll();

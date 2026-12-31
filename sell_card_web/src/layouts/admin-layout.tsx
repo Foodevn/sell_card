@@ -6,11 +6,12 @@ import { ROUTES } from "@/constants/routes";
 import { SITE } from "@/constants/site";
 import { USER_ROLE_LABELS } from "@/constants/users";
 import { requireStaff, type SessionProfile } from "@/lib/auth/session";
+import { cx } from "@/lib/format";
 
 // Khung trang quản trị (/admin): header tối để không nhầm với trang của khách, không có footer shop.
 // Được dùng trong src/app/(admin)/layout.tsx.
 //
-// Chặn bằng requireStaff(): chưa đăng nhập -> trang đăng nhập (xong quay lại /admin); không phải nhân viên -> 404.
+// Chặn bằng requireStaff(): chưa đăng nhập bằng tài khoản nhân viên -> /admin/login (xong quay lại /admin).
 // Đọc cookie phiên là dữ liệu theo request, nên phần kiểm tra nằm trong <Suspense> (Cache Components):
 // static shell chỉ có khung trống + "Đang kiểm tra quyền truy cập…", nội dung trang chỉ hiện khi đúng là nhân viên.
 // Layout không render lại khi chuyển trang trong /admin và không chặn được việc trang con chạy (xem
@@ -36,7 +37,24 @@ async function StaffOnly({ children }: { children: ReactNode }) {
   return <AdminFrame staff={staff}>{children}</AdminFrame>;
 }
 
-function AdminFrame({ staff, children }: { staff: SessionProfile | null; children: ReactNode }) {
+/** Khung cho trang đăng nhập quản trị: cùng header tối nhưng chưa có menu. */
+export function AdminLoginLayout({ children }: { children: ReactNode }) {
+  return (
+    <AdminFrame staff={null} showNav={false}>
+      {children}
+    </AdminFrame>
+  );
+}
+
+function AdminFrame({
+  staff,
+  showNav = true,
+  children,
+}: {
+  staff: SessionProfile | null;
+  showNav?: boolean;
+  children: ReactNode;
+}) {
   return (
     <div className="flex flex-1 flex-col">
       <a
@@ -61,18 +79,26 @@ function AdminFrame({ staff, children }: { staff: SessionProfile | null; childre
             </span>
             <span className="bg-accent px-1.5 py-0.5 font-mono text-xs leading-tight font-semibold text-ink">ADMIN</span>
           </Link>
-          <nav aria-label="Quản trị" className="flex min-w-0 items-stretch overflow-x-auto overflow-y-hidden">
-            <Suspense fallback={<AdminNavFallback />}>
-              <AdminNav />
-            </Suspense>
-          </nav>
-          <Link
-            href={ROUTES.home}
-            className="ml-auto flex flex-none items-center border-l border-[#333] px-3 font-mono text-sm whitespace-nowrap hover:bg-white/10 focus-visible:-outline-offset-2 sm:px-5"
-          >
-            Về cửa hàng
-          </Link>
-          {staff && <StaffSignOut staff={staff} />}
+          {showNav && (
+            <nav aria-label="Quản trị" className="flex min-w-0 items-stretch overflow-x-auto overflow-y-hidden">
+              <Suspense fallback={<AdminNavFallback />}>
+                <AdminNav />
+              </Suspense>
+            </nav>
+          )}
+          <div className="ml-auto flex flex-none items-stretch">
+            {/* Màn hình nhỏ chỉ đủ chỗ cho một nút: đã đăng nhập thì ưu tiên "Đăng xuất". */}
+            <Link
+              href={ROUTES.home}
+              className={cx(
+                "items-center border-l border-[#333] px-3 font-mono text-sm whitespace-nowrap hover:bg-white/10 focus-visible:-outline-offset-2 sm:px-5",
+                staff ? "hidden md:flex" : "flex",
+              )}
+            >
+              Về cửa hàng
+            </Link>
+            {staff && <StaffSignOut staff={staff} />}
+          </div>
         </div>
       </header>
 
@@ -83,10 +109,10 @@ function AdminFrame({ staff, children }: { staff: SessionProfile | null; childre
   );
 }
 
-/** Ai đang đăng nhập + nút đăng xuất. Màn hình nhỏ thì ẩn (header chật); đăng xuất từ menu tài khoản của shop. */
+/** Ai đang đăng nhập (màn hình rộng) + nút đăng xuất phiên quản trị. */
 function StaffSignOut({ staff }: { staff: SessionProfile }) {
   return (
-    <form action={ROUTES.authSignOut} method="post" className="hidden items-stretch border-l border-[#333] md:flex">
+    <form action={ROUTES.adminSignOut} method="post" className="flex items-stretch border-l border-[#333]">
       <span className="hidden max-w-[14rem] items-center gap-1.5 truncate pl-5 font-mono text-xs text-[#bdbdbd] xl:flex">
         <span className="truncate">{staff.fullName ?? staff.email ?? "Nhân viên"}</span>
         <span aria-hidden="true">·</span>

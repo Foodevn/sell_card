@@ -20,9 +20,16 @@ export const ROUTES = {
   authCallback: "/auth/callback",
   /** Link trong email (xác minh tài khoản, quên mật khẩu) trỏ về đây (verifyOtp bằng token_hash). */
   authConfirm: "/auth/confirm",
-  /** POST để đăng xuất. */
+  /** POST ngay sau khi đăng nhập: tài khoản có đúng khu vực (khách / quản trị) không. */
+  authCheck: "/auth/check",
+  /** POST để khách đăng xuất (phiên quản trị giữ nguyên). */
   authSignOut: "/auth/signout",
   admin: "/admin",
+  /** Đăng nhập riêng cho nhân viên / quản trị, không dùng chung phiên với khách. */
+  adminLogin: "/admin/login",
+  adminLoginNext: (next: string) => `/admin/login?next=${encodeURIComponent(next)}`,
+  /** POST để nhân viên đăng xuất (phiên khách giữ nguyên). */
+  adminSignOut: "/auth/signout/admin",
   adminOrders: "/admin/orders",
   adminOrder: (code: string) => `/admin/orders/${encodeURIComponent(code)}`,
   adminPackingSlip: (code: string) => `/admin/orders/${encodeURIComponent(code)}/packing-slip`,

@@ -16,6 +16,8 @@ export const AUTH_CALLBACK_ERRORS = {
   oauth: "Chưa đăng nhập được bằng Google / Facebook (bạn đã hủy hoặc tài khoản bị từ chối). Thử lại, hoặc đăng nhập bằng email.",
   /** Các trường hợp còn lại: thiếu mã, đổi mã lấy phiên thất bại (thường do mở link ở trình duyệt khác). */
   link: "Không đăng nhập được từ link này: link đã hết hạn, đã dùng, hoặc được mở ở trình duyệt khác. Nếu bạn vừa xác minh email, hãy đăng nhập bằng email và mật khẩu.",
+  /** Tài khoản nhân viên / quản trị đăng nhập ở trang của khách (Google / Facebook, link trong email). */
+  staff: "Đây là tài khoản quản trị nên không đăng nhập được ở cửa hàng. Đăng nhập ở trang quản trị, hoặc dùng tài khoản khách.",
 } as const;
 
 export type AuthCallbackError = keyof typeof AUTH_CALLBACK_ERRORS;

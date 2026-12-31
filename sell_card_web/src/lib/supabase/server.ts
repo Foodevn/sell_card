@@ -10,10 +10,11 @@ import { createServerClient } from "@supabase/ssr";
 import { io } from "next/cache";
 import { cookies } from "next/headers";
 
-import { getSupabaseConfig, getSupabaseServerUrl, SUPABASE_COOKIE_OPTIONS } from "./config";
+import { getSupabaseConfig, getSupabaseServerUrl, sessionCookieOptions, type AuthScope } from "./config";
 import type { Database } from "./database.types";
 
-export async function createClient() {
+/** scope: đọc phiên của khu vực nào (cookie riêng, xem config.ts). */
+export async function createClient(scope: AuthScope = "shop") {
   const { publishableKey } = getSupabaseConfig();
   const cookieStore = await cookies();
   // supabase-js đọc Date.now() (kiểm tra token hết hạn) ngay khi tạo client. Với partialPrefetching, cookies() có thể
@@ -21,7 +22,7 @@ export async function createClient() {
   await io();
 
   return createServerClient<Database>(getSupabaseServerUrl(), publishableKey, {
-    cookieOptions: SUPABASE_COOKIE_OPTIONS,
+    cookieOptions: sessionCookieOptions(scope),
     cookies: {
       getAll() {
         return cookieStore.getAll();

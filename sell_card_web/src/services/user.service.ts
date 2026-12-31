@@ -35,7 +35,7 @@ const SORTERS: Record<UserSortOption, (a: User, b: User) => number> = {
 
 /**
  * Repository đọc mọi người dùng bằng khóa secret (bỏ qua RLS), nên service tự kiểm tra người xem là nhân viên
- * trước khi đọc, kể cả khi trang đã kiểm tra (chưa đăng nhập: về trang đăng nhập; không phải nhân viên: 404).
+ * trước khi đọc, kể cả khi trang đã kiểm tra (chưa đăng nhập trang quản trị: về trang đăng nhập quản trị).
  * cache(): nhiều lần gọi trong cùng một lần render chỉ đọc phiên một lần.
  */
 const ensureStaff = cache((nextPath: string) => requireStaff(nextPath));

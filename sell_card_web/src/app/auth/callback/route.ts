@@ -4,8 +4,10 @@ import { loginErrorPath, type AuthCallbackError } from "@/components/auth/callba
 import { safeNextPath } from "@/components/auth/safe-next";
 import { ROUTES } from "@/constants/routes";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
+import { checkSignIn } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
 
+import { endSession } from "../_lib/end-session";
 import { redirectTo } from "../_lib/redirect";
 
 // GET /auth/callback?code=...&next=/duong-dan
@@ -49,6 +51,12 @@ export async function GET(request: NextRequest) {
   const flowId = params.get(PKCE_FLOW_ID_PARAM);
   const { error: exchangeError } = await supabase.auth.exchangeCodeForSession(code, flowId ? { flowId } : undefined);
   if (exchangeError) return fail("link");
+
+  // Đặt lại mật khẩu dùng chung cho khách và nhân viên; còn lại thì tài khoản nhân viên không vào được cửa hàng.
+  if (!isPasswordReset && (await checkSignIn("shop")) === "wrong-area") {
+    await endSession("shop");
+    return redirectTo(loginErrorPath("staff"));
+  }
 
   return redirectTo(next);
 }

@@ -14,9 +14,12 @@ import type { UserDetailDto } from "@/models/dto/user.dto";
 
 const ROLE_HINTS: Record<UserRole, string> = {
   customer: "Mua hàng, xem đơn của mình.",
-  staff: "Thêm quyền xử lý đơn, quản lý sản phẩm và tồn kho, khóa / mở khóa tài khoản và gửi email đặt lại mật khẩu.",
+  staff: "Xử lý đơn, quản lý sản phẩm và tồn kho, khóa / mở khóa tài khoản và gửi email đặt lại mật khẩu.",
   admin: "Mọi quyền của nhân viên, thêm quyền đổi vai trò người dùng.",
 };
+
+/** Khách và nhân viên đăng nhập ở hai nơi riêng (lib/auth/session.ts). */
+const isStaffAccount = (role: UserRole) => role !== "customer";
 
 /**
  * canChangeRole: người đang xem là quản trị và không phải chính người này (server vẫn kiểm lại, đây chỉ để
@@ -84,7 +87,11 @@ export function UserActions({ user, canChangeRole }: { user: UserDetailDto; canC
             </button>
           </div>
           <p id={`${roleId}-hint`} className="text-xs text-mute">
-            {ROLE_HINTS[role]}
+            {ROLE_HINTS[role]}{" "}
+            {isStaffAccount(role) !== isStaffAccount(user.role) &&
+              (isStaffAccount(role)
+                ? "Tài khoản này sẽ chỉ đăng nhập được ở trang quản trị, không mua hàng bằng tài khoản này được nữa."
+                : "Tài khoản này sẽ chỉ đăng nhập được ở cửa hàng.")}
           </p>
         </form>
       )}

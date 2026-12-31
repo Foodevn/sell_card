@@ -30,7 +30,7 @@ function validate(data: FormData): FieldErrors<Field> {
 export function ResetPasswordForm({ email }: { email: string | null }) {
   const { updatePassword } = useAuth();
   const [notice, setNotice] = useState<AuthNotice | null>(null);
-  const [done, setDone] = useState(false);
+  const [done, setDone] = useState<"customer" | "staff" | null>(null);
   const [pending, startTransition] = useTransition();
   const { errors, check, recheck } = useFormValidation(validate);
 
@@ -43,7 +43,7 @@ export function ResetPasswordForm({ email }: { email: string | null }) {
     startTransition(async () => {
       const result = await updatePassword(password);
       setNotice(toAuthNotice(result));
-      setDone(result.ok);
+      if (result.ok) setDone(result.isStaff ? "staff" : "customer");
     });
   }
 
@@ -51,14 +51,20 @@ export function ResetPasswordForm({ email }: { email: string | null }) {
     return (
       <div className="flex flex-col gap-4">
         <FormNotice message={notice?.message ?? "Đã đặt mật khẩu mới."} tone="success" />
-        <div className="flex flex-wrap gap-3">
-          <Link href={ROUTES.cards} className="btn-primary">
-            Tiếp tục mua sắm
+        {done === "staff" ? (
+          <Link href={ROUTES.adminLogin} className="btn-primary w-full">
+            Đăng nhập trang quản trị
           </Link>
-          <Link href={ROUTES.accountOrders} className="btn-secondary">
-            Đơn của tôi
-          </Link>
-        </div>
+        ) : (
+          <div className="flex flex-wrap gap-3">
+            <Link href={ROUTES.cards} className="btn-primary">
+              Tiếp tục mua sắm
+            </Link>
+            <Link href={ROUTES.accountOrders} className="btn-secondary">
+              Đơn của tôi
+            </Link>
+          </div>
+        )}
       </div>
     );
   }

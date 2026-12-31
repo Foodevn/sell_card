@@ -11,6 +11,7 @@ import { ROUTES } from "@/constants/routes";
 import { toAuthNotice, useAuth, type AuthNotice } from "@/hooks/use-auth";
 import { useFormValidation, type FieldErrors } from "@/hooks/use-form-validation";
 import { cx } from "@/lib/format";
+import type { AuthScope } from "@/lib/supabase/config";
 import { EMAIL_ERROR, isValidEmail, isValidPhone, normalizePhone, OTP_LENGTH, PHONE_ERROR } from "@/lib/validation";
 
 // Đăng nhập (docs/spec.md, "Tài khoản người dùng"): email + mật khẩu, hoặc số điện thoại + mã OTP qua SMS,
@@ -25,7 +26,8 @@ const METHODS: Array<{ id: Method; label: string }> = [
 
 const text = (data: FormData, name: string) => String(data.get(name) ?? "").trim();
 
-function EmailLogin() {
+/** Email + mật khẩu. Dùng ở /login (scope "shop") và /admin/login (scope "admin"): hai phiên riêng. */
+export function EmailLogin({ scope }: { scope: AuthScope }) {
   const { signInWithPassword } = useAuth();
   const [notice, setNotice] = useState<AuthNotice | null>(null);
   const [pending, startTransition] = useTransition();
@@ -45,7 +47,7 @@ function EmailLogin() {
     if (!check(form)) return;
     const data = new FormData(form);
     startTransition(async () => {
-      const result = await signInWithPassword(text(data, "email"), String(data.get("password")));
+      const result = await signInWithPassword(text(data, "email"), String(data.get("password")), scope);
       setNotice(toAuthNotice(result));
     });
   }
@@ -192,7 +194,7 @@ export function LoginForm() {
         ))}
       </fieldset>
 
-      {method === "email" ? <EmailLogin /> : <PhoneLogin />}
+      {method === "email" ? <EmailLogin scope="shop" /> : <PhoneLogin />}
 
       <AuthDivider>hoặc tiếp tục với</AuthDivider>
       <OAuthButtons />

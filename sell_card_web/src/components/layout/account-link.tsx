@@ -4,7 +4,6 @@ import { AccountMenu } from "@/components/auth/account-menu";
 import { getViewer } from "@/components/auth/viewer";
 import { UserIcon } from "@/components/ui/icons";
 import { ROUTES } from "@/constants/routes";
-import { isStaffRole } from "@/lib/auth/session";
 
 // Nút tài khoản trên header. Đã đăng nhập: menu tài khoản (Đơn của tôi, Đăng xuất); chưa: link tới trang đăng nhập.
 // Đọc cookie phiên nên là dữ liệu theo request: bọc trong <Suspense fallback={<GuestAccountLink />}>
@@ -28,5 +27,5 @@ export function GuestAccountLink() {
 export async function AccountLink() {
   const viewer = await getViewer();
   if (!viewer) return <GuestAccountLink />;
-  return <AccountMenu fullName={viewer.fullName} email={viewer.email} isStaff={isStaffRole(viewer.role)} />;
+  return <AccountMenu fullName={viewer.fullName} email={viewer.email} />;
 }

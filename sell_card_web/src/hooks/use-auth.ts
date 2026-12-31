@@ -5,6 +5,9 @@
 // (chỉ đường dẫn nội bộ, xem components/auth/safe-next.ts) hoặc trang chủ, rồi refresh để header đọc lại phiên
 // (layout không render lại khi chuyển trang phía client).
 //
+// Khách (/login) và nhân viên (/admin/login) đăng nhập tách rời, mỗi bên một cookie phiên (AuthScope). Đăng nhập xong hỏi
+// server (/auth/check) tài khoản có đúng khu vực không; sai thì server xóa phiên vừa tạo và form báo rõ.
+//
 // Link quay về (OAuth, email xác minh, email đặt lại mật khẩu) đều qua /auth/callback?next=...
 // Dùng origin của trang đang mở, không dùng NEXT_PUBLIC_SITE_URL: Supabase dùng PKCE, mã xác thực (code verifier)
 // nằm trong cookie của origin đang mở; quay về origin khác (vd. localhost thay vì 192.168.x.x khi thử trên điện thoại)
@@ -17,12 +20,14 @@ import { isAuthError, isAuthWeakPasswordError } from "@supabase/supabase-js";
 import { useRouter } from "next/navigation";
 import { useMemo } from "react";
 
-import { safeNextPath } from "@/components/auth/safe-next";
+import { AUTH_CALLBACK_ERRORS } from "@/components/auth/callback-errors";
+import { adminNextPath, safeNextPath } from "@/components/auth/safe-next";
 import { ROUTES } from "@/constants/routes";
 import { SITE } from "@/constants/site";
+import type { SignInCheck } from "@/lib/auth/session";
 import { formatPhone } from "@/lib/format";
 import { createClient } from "@/lib/supabase/client";
-import { isSupabaseConfigured } from "@/lib/supabase/config";
+import { isSupabaseConfigured, type AuthScope } from "@/lib/supabase/config";
 import { normalizePhone, OTP_LENGTH, PASSWORD_MIN_LENGTH } from "@/lib/validation";
 
 /** `message`: câu báo thành công để form hiện (đã gửi mã, kiểm tra email...). */
@@ -54,14 +59,17 @@ export interface SignUpInput {
 }
 
 interface AuthActions {
-  signInWithPassword(email: string, password: string): Promise<AuthResult>;
+  signInWithPassword(email: string, password: string, scope: AuthScope): Promise<AuthResult>;
   sendPhoneOtp(phone: string): Promise<AuthResult>;
   verifyPhoneOtp(phone: string, code: string): Promise<AuthResult>;
   signUp(input: SignUpInput): Promise<AuthResult>;
   signInWithProvider(provider: OAuthProvider): Promise<AuthResult>;
   sendPasswordReset(email: string): Promise<AuthResult>;
-  /** Trang /reset-password: đặt mật khẩu mới cho người đang đăng nhập (phiên lấy từ link trong email). */
-  updatePassword(password: string): Promise<AuthResult>;
+  /**
+   * Trang /reset-password: đặt mật khẩu mới cho người đang đăng nhập (phiên lấy từ link trong email).
+   * isStaff: tài khoản nhân viên, phiên vừa rồi đã kết thúc và cần đăng nhập lại ở trang quản trị.
+   */
+  updatePassword(password: string): Promise<AuthResult & { isStaff?: boolean }>;
   /**
    * Trang /reset-password: lấy phiên từ token trên phần # của URL (luồng implicit, khi email được gửi từ server
    * bằng khóa secret, ví dụ nhân viên bấm "Gửi email đặt lại mật khẩu"). Xóa token khỏi thanh địa chỉ.
@@ -83,9 +91,37 @@ function callbackUrl(next: string): string {
   return `${window.location.origin}${ROUTES.authCallback}?next=${encodeURIComponent(next)}`;
 }
 
-function goNext(router: Router) {
-  router.replace(currentNext());
+function goNext(router: Router, scope: AuthScope = "shop") {
+  router.replace(scope === "admin" ? adminNextPath(new URLSearchParams(window.location.search).get("next")) : currentNext());
   router.refresh();
+}
+
+// ---- Khu vực đăng nhập
+
+const WRONG_AREA: Record<AuthScope, string> = {
+  shop: AUTH_CALLBACK_ERRORS.staff,
+  admin: "Tài khoản này không có quyền quản trị.",
+};
+
+async function checkSignIn(scope: AuthScope): Promise<SignInCheck> {
+  const response = await fetch(ROUTES.authCheck, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ scope }),
+  });
+  if (!response.ok) throw new Error(`${ROUTES.authCheck}: HTTP ${response.status}`);
+  return ((await response.json()) as { result: SignInCheck }).result;
+}
+
+/** Vừa có phiên: đúng khu vực thì chuyển trang, không thì báo lỗi. */
+async function enter(router: Router, scope: AuthScope): Promise<AuthResult> {
+  const result = await checkSignIn(scope);
+  if (result === "wrong-area") return { ok: false, error: WRONG_AREA[scope] };
+  if (result === "none") {
+    return { ok: false, error: `Chưa đọc được hồ sơ tài khoản. Thử lại sau ít phút; nếu vẫn lỗi, gọi hotline ${SITE.hotline}.` };
+  }
+  goNext(router, scope);
+  return { ok: true, message: "Đã đăng nhập. Đang chuyển trang…" };
 }
 
 // ---- Số điện thoại
@@ -189,7 +225,11 @@ function translateError(error: unknown, fallback: string): string {
 }
 
 /** Chạy một thao tác Supabase Auth: kiểm tra cấu hình, bắt lỗi mạng, dịch lỗi. */
-async function run(fallback: string, action: (supabase: Supabase) => Promise<AuthResult>): Promise<AuthResult> {
+async function run<T extends AuthResult>(
+  fallback: string,
+  action: (supabase: Supabase) => Promise<T>,
+  scope: AuthScope = "shop",
+): Promise<T | AuthResult> {
   if (!isSupabaseConfigured) {
     return {
       ok: false,
@@ -197,7 +237,7 @@ async function run(fallback: string, action: (supabase: Supabase) => Promise<Aut
     };
   }
   try {
-    return await action(createClient());
+    return await action(createClient(scope));
   } catch (error) {
     return { ok: false, error: translateError(error, fallback) };
   }
@@ -234,13 +274,15 @@ function readSessionFromUrl(): Promise<AuthResult> {
 
 function createAuthActions(router: Router): AuthActions {
   return {
-    signInWithPassword: (email, password) =>
-      run("Chưa đăng nhập được", async (supabase) => {
-        const { error } = await supabase.auth.signInWithPassword({ email, password });
-        if (error) return failed(error, "Chưa đăng nhập được");
-        goNext(router);
-        return { ok: true, message: "Đã đăng nhập. Đang chuyển trang…" };
-      }),
+    signInWithPassword: (email, password, scope) =>
+      run(
+        "Chưa đăng nhập được",
+        async (supabase) => {
+          const { error } = await supabase.auth.signInWithPassword({ email, password });
+          return error ? failed(error, "Chưa đăng nhập được") : enter(router, scope);
+        },
+        scope,
+      ),
 
     sendPhoneOtp: (phone) =>
       run("Chưa gửi được mã", async (supabase) => {
@@ -256,9 +298,7 @@ function createAuthActions(router: Router): AuthActions {
     verifyPhoneOtp: (phone, code) =>
       run("Chưa đăng nhập được", async (supabase) => {
         const { error } = await supabase.auth.verifyOtp({ phone: toE164(phone), token: code, type: "sms" });
-        if (error) return failed(error, "Chưa đăng nhập được");
-        goNext(router);
-        return { ok: true, message: "Đã đăng nhập. Đang chuyển trang…" };
+        return error ? failed(error, "Chưa đăng nhập được") : enter(router, "shop");
       }),
 
     signUp: (input) =>
@@ -317,6 +357,12 @@ function createAuthActions(router: Router): AuthActions {
       run("Chưa đổi được mật khẩu", async (supabase) => {
         const { error } = await supabase.auth.updateUser({ password });
         if (error) return failed(error, "Chưa đổi được mật khẩu");
+        // Đã đổi xong: hỏi không được khu vực thì vẫn báo thành công.
+        const area = await checkSignIn("shop").catch(() => "ok");
+        if (area === "wrong-area") {
+          // Không refresh: phiên đã hết, trang sẽ tưởng link hỏng.
+          return { ok: true, message: "Đã đặt mật khẩu mới. Đăng nhập trang quản trị bằng mật khẩu này.", isStaff: true };
+        }
         router.refresh();
         return { ok: true, message: "Đã đặt mật khẩu mới. Lần sau đăng nhập bằng mật khẩu này." };
       }),

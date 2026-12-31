@@ -6,7 +6,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { UserIcon } from "@/components/ui/icons";
 import { ROUTES } from "@/constants/routes";
 
-// Menu tài khoản trên header khi đã đăng nhập: tên / email, "Đơn của tôi", "Trang quản trị" (nhân viên), "Đăng xuất".
+// Menu tài khoản trên header khi đã đăng nhập: tên / email, "Đơn của tôi", "Đăng xuất".
 // Nút mở / đóng một danh sách link (disclosure), không dùng role="menu" vì không cần phím mũi tên.
 // Đóng khi bấm Escape (trả focus về nút), bấm ra ngoài, focus rời khỏi menu, hoặc chọn một mục.
 
@@ -19,12 +19,9 @@ const itemClass = "flex min-h-11 w-full items-center px-4 text-left text-sm hove
 export function AccountMenu({
   fullName,
   email,
-  isStaff,
 }: {
   fullName: string | null;
   email: string | null;
-  /** Nhân viên / quản trị: thêm lối vào trang quản trị (nút riêng trên header bị ẩn ở màn hình nhỏ). */
-  isStaff: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -90,13 +87,6 @@ export function AccountMenu({
                 Tra cứu đơn bằng mã
               </Link>
             </li>
-            {isStaff && (
-              <li>
-                <Link href={ROUTES.adminOrders} onClick={() => setOpen(false)} className={itemClass}>
-                  Trang quản trị
-                </Link>
-              </li>
-            )}
           </ul>
           {/* Form gửi kiểu thường (không qua router): trang chủ tải lại hoàn toàn sau khi đăng xuất. */}
           <form action={ROUTES.authSignOut} method="post" className="border-t border-rule">
